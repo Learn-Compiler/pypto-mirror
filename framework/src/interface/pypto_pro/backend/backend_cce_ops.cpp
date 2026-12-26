@@ -55,12 +55,6 @@ using npu::tile_fwk::ExternalError;
 // Helper Functions for CCE Code Generation
 // ============================================================================
 
-static int NextDebugDumpId()
-{
-    static int nextDebugDumpId = 0;
-    return nextDebugDumpId++;
-}
-
 static std::string JoinExpressions(const std::vector<std::string>& expressions, const std::string& delimiter)
 {
     std::ostringstream oss;
@@ -268,7 +262,7 @@ static std::string MakeDebugDumpTensorCodegenCCE(const ir::CallPtr& op, codegen:
     }
     const auto shape = shapeExprs.empty() ? sourceShape : getExprCodes(shapeExprs);
     const std::string layout = isNz ? "pypto::aicore::DumpLayout::NZ" : "pypto::aicore::DumpLayout::ND";
-    const int debugId = NextDebugDumpId();
+    const uint32_t debugId = codegen.NextDebugDumpId();
     const std::string metadataPrefix = "__debug_dump_tensor_" + std::to_string(debugId);
     const std::string sourceShapeName = metadataPrefix + "_source_shape";
     const std::string offsetsName = metadataPrefix + "_offsets";
@@ -373,7 +367,7 @@ static std::string MakeDebugDumpTileCodegenCCE(const ir::CallPtr& op, codegen::C
     }
     const std::string layoutName = ir::EnumToString(tileLayout.value());
     const std::string layout = "pypto::aicore::DumpLayout::" + layoutName.substr(layoutName.find("::") + 2);
-    const int debugId = NextDebugDumpId();
+    const uint32_t debugId = codegen.NextDebugDumpId();
     EmitDumpMetadataCCE(codegen, op, "dump_tile");
     std::vector<std::string> dumpArgs = {src, std::to_string(debugId), rowOffset, colOffset, rows, cols};
     dumpArgs.emplace_back(logicalOrder ? "false" : "true");

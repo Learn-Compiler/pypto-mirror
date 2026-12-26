@@ -1109,8 +1109,7 @@ static std::string EmitVFDuplicate(const ir::CallPtr& op, codegen::CodegenBase& 
             codegen.Emit("vdup(" + cast + dst + ", " + cast + srcStr + ", " + mask + ", " + pos + ", " + mode + ");");
         } else {
             // No mask provided — create an ALL mask inline for Tensor mode
-            static int dupMaskCounter = 0;
-            std::string maskVar = "__dup_mask_" + std::to_string(dupMaskCounter++);
+            const std::string maskVar = codegen.AllocTempName("__dup_mask_");
             std::string pat = "PAT_ALL";
             std::string psetFn = "pset_b32";
             if (IsB8Type(srcDt))
@@ -7747,8 +7746,7 @@ static std::string EmitVFLoad(const ir::CallPtr& op, codegen::CodegenBase& codeg
     // b64 is handled below since the intrinsics have no unsigned b64 overload.
     // For b8 types that lack a direct vldas/vldus overload, reinterpret as uint8_t.
     std::string ptrType = NeedsB8Reinterpret(dstDt) ? "uint8_t" : dstDt.ToCTypeString();
-    static int loadCounter = 0;
-    std::string uregName = "__ureg_ld_" + std::to_string(loadCounter++);
+    const std::string uregName = codegen.AllocTempName("__ureg_ld_");
     codegen.Emit("UnalignReg " + uregName + ";");
     // b64 (INT64/UINT64) mirrors AscendC DataCopyUnAlignImpl
     // (kernel_reg_compute_datacopy_load_impl.h): vldas takes a b32 pointer, the
@@ -7833,8 +7831,7 @@ static std::string EmitVFStore(const ir::CallPtr& op, codegen::CodegenBase& code
     // and vstas flushes the tail at the advanced position. This matches AscendC
     // StoreImpl which always uses POST_MODE_UPDATE via DataCopyUnAlignImpl.
     std::string dstPtr = GetUBufPtr(codegen, op->args_[0], ptrType, /*is_post_update=*/true);
-    static int storeCounter = 0;
-    std::string uregName = "__ureg_st_" + std::to_string(storeCounter++);
+    const std::string uregName = codegen.AllocTempName("__ureg_st_");
     codegen.Emit("UnalignReg " + uregName + ";");
     // B64 single-register: vstus/vstas have no 8-byte-element overload; reinterpret
     // as uint32_t pairs and double the count (mirrors AscendC DataCopyUnAlignImpl

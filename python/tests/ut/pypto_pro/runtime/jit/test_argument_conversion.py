@@ -1718,7 +1718,7 @@ def test_launch_reuses_compiled_variant(monkeypatch, shape, needs_signature, bra
     first_variant = launch.call_args.args[0]
     launcher(src=tensor)
     launch.assert_called_with(first_variant, (tensor,), 6 if bracket else _jit._AUTO_BLOCK_DIM, None)
-    assert runtime_signature.call_count == (2 if needs_signature else 1)
+    assert runtime_signature.call_count == (2 if needs_signature else 0)
     compile_variant.assert_called_once()
 
     kernel._compiled_by_signature.clear()
@@ -1762,7 +1762,7 @@ def test_bracket_cache_preserves_specialization(monkeypatch):
         kernel[None, 6, tilingkey, {"wrong": DataType.FP32}]
     with pytest.raises(InvalidArgument, match="not a candidate"):
         kernel[None, 6, {"Mode": 2}, datatype]
-    runtime_signature.assert_called_once()
+    runtime_signature.assert_not_called()
 
 
 def test_capture_log_uses_native_block_count(monkeypatch, simd_library, caplog):

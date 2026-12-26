@@ -12,9 +12,12 @@
 
 #include <any>
 #include <cstddef>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,6 +35,22 @@
 namespace pypto {
 namespace backend {
 namespace {
+
+std::string ReadVfCodegenGolden(const std::string& filename)
+{
+    namespace fs = std::filesystem;
+    const fs::path relative_path = fs::path("framework/tests/ut/interface/src/pypto_pro/backend") /
+                                   "test_backend_cce_vf_ops" / filename;
+    fs::path path = fs::path(__FILE__).parent_path() / "test_backend_cce_vf_ops" / filename;
+    for (fs::path dir = fs::current_path(); !fs::exists(path) && dir != dir.root_path(); dir = dir.parent_path()) {
+        path = dir / relative_path;
+    }
+    std::ifstream input(path);
+    EXPECT_TRUE(input.is_open()) << path.string();
+    std::ostringstream contents;
+    contents << input.rdbuf();
+    return contents.str();
+}
 
 using Kwargs = std::vector<std::pair<std::string, std::any>>;
 
@@ -1146,6 +1165,27 @@ TEST(BackendCCEVFOpsTest, AcceptsB4PackedDataBlockTransfer)
     ExpectInvoke(codegen, VF_STORE_ALIGN, {"vsstb(", "(RegTensor<uint8_t>&)", "(__ubuf__ uint8_t *&)", "POST_UPDATE"},
                  {tile, src, mask},
                  {{"data_copy_mode", EnumValue(ir::DataCopyMode::DATA_BLOCK_COPY)}, {"post_update", true}});
+}
+
+TEST(BackendCCEVFOpsTest, TemporaryNamesAreLocalToEachCodegen)
+{
+    auto tile = MakeTile("tile", ir::DataType::FP16);
+    auto reg = MakeRegVar("fp16", ir::DataType::FP16);
+    auto emit = [&](CapturingCCECodegen& codegen, const std::string& prefix) {
+        Invoke(codegen, VF_FULL, {reg}, {{"pos", EnumValue(ir::DuplicatePos::HIGHEST)}}, prefix + "broadcast",
+               reg->GetType());
+        Invoke(codegen, VF_LOAD, {tile}, {}, prefix + "loaded", reg->GetType());
+        Invoke(codegen, VF_STORE, {tile, reg});
+    };
+
+    CapturingCCECodegen first(ir::SectionKind::Vector);
+    CapturingCCECodegen second(ir::SectionKind::Vector);
+    emit(first, "");
+    emit(second, "");
+    EXPECT_EQ(first.Emitted(), second.Emitted());
+
+    emit(first, "next_");
+    EXPECT_EQ(first.Emitted(), ReadVfCodegenGolden("temporary_names.pypto.cce"));
 }
 
 TEST(BackendCCEVFOpsTest, EmitsGatherAndUnalignedDataMovement)

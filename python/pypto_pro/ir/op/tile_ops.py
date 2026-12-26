@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+import threading
 from typing import Any, Optional
 
 from pypto.pypto_impl import NpuArch
@@ -165,7 +166,7 @@ _DEFAULT_FRACTAL = 512  # fractalABSize
 _ACC_FRACTAL = 1024  # fractalCSize
 _MX_SCALE_FRACTAL = 32  # fractalMxSize
 
-mem_id: int = 0
+_mem_id_state = threading.local()
 
 _PAD_VALUES = {
     TilePad.null: 0,
@@ -927,11 +928,11 @@ def make_mutex_tile_expr(
         size = require_const_int(size, subject="make_mutex_tile_expr size")
     _validate_tile_addr_alignment(addr, target_memory, span)
     _validate_tile_addr_capacity(addr, size, target_memory, span)
-    global mem_id
-    mem_id += 1
+    current_mem_id = getattr(_mem_id_state, "value", 0) + 1
+    _mem_id_state.value = current_mem_id
     kwargs["memref_addr"] = addr
     kwargs["memref_size"] = size
-    kwargs["memref_id"] = mem_id
+    kwargs["memref_id"] = current_mem_id
     return _ir_core.create_op_call("block.make_mutex_tile", args, kwargs, actual_span)
 
 

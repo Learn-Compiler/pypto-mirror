@@ -1196,13 +1196,16 @@ TEST(BackendCCEBlockOutOps, ConvImg2ColEmitsTimg2col)
     ASSERT_NE(info, nullptr);
     info->codegenFunc(call, codegen);
     auto code = codegen.GetEmittedCode();
+    TestableCCECodegen other(ir::SectionKind::Cube);
+    info->codegenFunc(call, other);
+    EXPECT_EQ(code, ReadCodegenGolden("img2col.pypto.cce"));
+    EXPECT_EQ(code, other.GetEmittedCode());
     EXPECT_CONTAINS(code, "TIMG2COL<");
     EXPECT_CONTAINS(code, "FMATRIX_A_AUTO");
     EXPECT_CONTAINS(code, "SetFilterH(3)");
     // The source is declared and configured with the tile's runtime valid shape, the
     // layout block.load packs the window in.
     EXPECT_CONTAINS(code, "pto::ConvTileShape<-1, -1, -1, -1, -1>>");
-    // The variable names carry a per-process counter, so match the argument list only.
     EXPECT_CONTAINS(code, "(src.tile.GetValidShape(0), src.tile.GetValidShape(1), src.tile.GetValidShape(2), "
                           "src.tile.GetValidShape(3), src.tile.GetValidShape(4));");
     EXPECT_CONTAINS(code, "SetFmapH(static_cast<uint16_t>(src.tile.GetValidShape(2)));");
@@ -2463,6 +2466,8 @@ TEST(BackendCCEBlockOutOps, UbCopy)
 TEST(BackendCCEBlockOutOps, SsbufStore)
 {
     auto code = RunSsbufCodegen("block.ssbuf_store");
+    EXPECT_EQ(code, ReadCodegenGolden("ssbuf_store.pypto.cce"));
+    EXPECT_EQ(code, RunSsbufCodegen("block.ssbuf_store"));
     EXPECT_CONTAINS(code, "class SsbufStruct {\npublic:\n    volatile int32_t value;");
     EXPECT_CONTAINS(code, "reinterpret_cast<__ssbuf__ uint32_t*>((uint64_t)(0))");
     EXPECT_CONTAINS(code, "reinterpret_cast<const uint32_t*>(&struct_var)");
@@ -2472,6 +2477,8 @@ TEST(BackendCCEBlockOutOps, SsbufStore)
 TEST(BackendCCEBlockOutOps, SsbufLoad)
 {
     auto code = RunSsbufCodegen("block.ssbuf_load");
+    EXPECT_EQ(code, ReadCodegenGolden("ssbuf_load.pypto.cce"));
+    EXPECT_EQ(code, RunSsbufCodegen("block.ssbuf_load"));
     EXPECT_CONTAINS(code, "class SsbufStruct {\npublic:\n    volatile int32_t value;");
     EXPECT_CONTAINS(code, "reinterpret_cast<__ssbuf__ uint32_t*>((uint64_t)(0))");
     EXPECT_CONTAINS(code, "reinterpret_cast<uint32_t*>(&struct_var)");

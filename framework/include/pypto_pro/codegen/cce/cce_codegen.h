@@ -83,6 +83,7 @@ public:
                         bool directTilingRead = false);
 
     bool IsDebugPrintEnabled() const { return enableDebugPrint_; }
+    uint32_t NextDebugDumpId() { return nextDebugDumpId_++; }
 
     /// Returns conservative tensor access in function parameter order.
     [[nodiscard]] static std::vector<std::string> AnalyzeDeviceTensorAccess(const ir::FunctionPtr& func);
@@ -473,6 +474,7 @@ private:
     const std::map<std::string, ir::StructTypePtr>* structTypes_ = nullptr;
     std::set<std::string> volatileStructNames_; ///< Structs marked volatile for SSBUF exchange
     int64_t tempCounter_ = 0;                   ///< Unique C++ temporaries emitted per generation
+    uint32_t nextDebugDumpId_ = 0;              ///< Tensor and tile dump IDs span all functions in this generator
 
     CodeEmitter emitter_;                                               ///< Code emitter for structured output
     CodeContext context_;                                               ///< Context for variable tracking

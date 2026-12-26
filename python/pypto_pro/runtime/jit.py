@@ -26,7 +26,9 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import threading
 import uuid
+import weakref
 
 import torch
 
@@ -390,13 +392,19 @@ def _make_artifact_build_dir(
     arch: NpuArch,
     test_prefix: str | None = None,
     tilingkey_suffix: str = "",
+    source_file: str | None = None,
 ) -> str:
-    """The per-kernel build dir. All tilingkeys of one kernel share this dir; each concrete
-    key gets a ``tk_<packed>`` subdir under it (see :func:`_make_tilingkey_dir`)."""
+    """Return the common artifact root for a kernel and its specializations."""
     kernel_name = kernel._name or kernel.__name__
     safe_name = _sanitize_artifact_component(str(kernel_name))
     test_prefix = test_prefix if test_prefix is not None else _infer_test_artifact_prefix()
     readable_prefix = f"{test_prefix}__{safe_name}" if test_prefix and test_prefix != safe_name else safe_name
+    if source_file is not None:
+        # Different JIT definitions can share a public kernel name. OPC keeps its existing layout.
+        func = kernel._func
+        location = (os.path.realpath(source_file), func.__qualname__, func.__code__.co_firstlineno)
+        digest = hashlib.sha256(json.dumps(location).encode("utf-8")).hexdigest()[:12]
+        readable_prefix += f"__src_{digest}"
     work_path = os.environ.get("ASCEND_WORK_PATH", "").strip()
     root = os.path.join(os.path.expanduser(work_path), "PYPTO_PRO") if work_path else "."
     return os.path.join(
@@ -404,6 +412,11 @@ def _make_artifact_build_dir(
         "build",
         f"{readable_prefix}__{arch}{tilingkey_suffix}{_process_identity_tag()}",
     )
+
+
+def _make_jit_thread_dir(kernel_dir: str) -> str:
+    """Keep concurrent JIT workers separate and reuse the directory on the same thread."""
+    return os.path.join(kernel_dir, f"compile_{os.getpid()}_{threading.get_native_id()}")
 
 
 def _make_tilingkey_dir(build_dir: str, tilingkey_packed: int | None) -> str:
@@ -1303,13 +1316,9 @@ def _prepare_parse_input(
     """Specialize the kernel, transform its AST and create its per-tilingkey output directory.
 
     Tilingkey field values are baked into the IR as constants, so each concrete key produces
-    its own ``kernel.cpp``. All keys of one kernel share the kernel build dir; this returns
-    the KernelSourceInfo and the per-key subdir ``<build_dir>/tk_<packed>`` where that
-    key's kernel.cpp, tiling headers, launcher and .so all live together.
-
-    ``build_dir`` overrides the default ``<build_dir>/tk_<packed>`` location: callers that must
-    keep concurrent codegen isolated (e.g. binary compile forks one process per dtype-combo, all
-    sharing cwd) pass a caller-unique directory so distinct kernels never share a kernel.cpp.
+    its own ``kernel.cpp``. By default, JIT uses a per-thread directory above
+    the optional dtype and tilingkey subdirectories. Callers that supply ``build_dir``
+    must provide a distinct directory for each concurrent build.
     """
     source_info = extract_func_source_info(kernel._func)
     tilingkey_packed = None
@@ -1366,7 +1375,9 @@ def _prepare_parse_input(
         kernel_dir = _make_artifact_build_dir(
             kernel, arch, test_prefix=_artifact_prefix_from_filename(source_info._source_file),
             tilingkey_suffix=_static_signature_suffix(static_signature),
+            source_file=source_info._source_file,
         )
+        kernel_dir = _make_jit_thread_dir(kernel_dir)
         if dtype_hash is not None:
             kernel_dir = os.path.join(kernel_dir, f"dt_{dtype_hash}")
             write_datatype_metadata(kernel_dir, dtype_metadata)
@@ -2069,12 +2080,8 @@ def _compile_shared_library(
 ) -> str | None:
     """Compile generated C++ and caller wrapper into a shared library.
 
-    bisheng writes to a process-and-call-unique temp file in ``paths.build_dir`` rather
-    than a shared fixed name: concurrent compiles of the same tilingkey target the same
-    directory (e.g. distinct pytest-xdist workers compiling the same kernel/key), so a
-    shared fixed output name would let one compile's rename race another's read. The temp
-    file is renamed to call_kernel_<digest>.so, embedding a sha256 of the compiled bytes,
-    and that hashed path is returned.
+    bisheng writes to a unique temporary file inside the build directory. Rename the
+    completed library to call_kernel_<digest>.so using the SHA-256 of its bytes.
 
     The SK feature is analyzed here from ``generated.sk_cap`` and forwarded to the shared
     builder (``_build_bisheng_flags``): a non-None mask selects the block-local
@@ -2847,15 +2854,18 @@ class _TileJitKernel:
         # variants, so re-decoration (module reload, repeated test imports) recompiles
         # instead of sharing. See ``_ensure_compiled``.
         self._compiled_by_signature: dict[tuple[tuple, str | None, int | None], "CompiledKernel"] = {}
-        self._static_dim_slots_cache: tuple | None = None
-        # Resolved bracket keys: sorted (tilingkey, datatype) items -> (tk snapshot,
-        # dtype snapshot, specialization identity). Every call site in the tree writes
+        self._compile_locks_guard = threading.Lock()
+        # Only builders and waiters retain a lock, including when a build fails.
+        self._compile_locks = weakref.WeakValueDictionary()
+        self._static_dim_slots = self._build_static_dim_slots()
+        # Resolved bracket keys: sorted (tilingkey, datatype) items -> _LaunchSpec.
+        # Every call site in the tree writes
         # ``kernel[...](args)`` inline, so __getitem__ runs per launch and everything it
         # derives would otherwise be rederived per launch. Bounded by the number of
         # distinct specializations, which is the number of compiled variants; block_dim is
         # deliberately not part of the key, since nothing here depends on it and including
         # it would let a core-count sweep grow the memo without bound.
-        self._bracket_memo: dict[tuple, tuple] = {}
+        self._bracket_memo: dict[tuple, _LaunchSpec] = {}
         # Argument count for which _normalize_launch_args is a no-op: every parameter can
         # be filled positionally, so a full positional call already is the normalized
         # tuple. -1 when the signature rules that out (keyword-only, *args, **kwargs),
@@ -2923,33 +2933,28 @@ class _TileJitKernel:
             # because nothing the memo holds depends on it.
             _validate_block_dim(block_dim)
             launch_config = block_dim
-            try:
-                memo_key = (
-                    None if tk_key is None else tuple(sorted(tk_key.items())),
-                    None if dtype_key is None else tuple(sorted(dtype_key.items())),
-                )
-                resolved = self._bracket_memo.get(memo_key)
-            except (AttributeError, TypeError):
-                # Not a dict at all, or a dict holding unhashable values. Fall through to the
-                # validating branch, which rejects it with the schema's own message; a key that
-                # cannot be looked up is also never stored.
-                memo_key = None
-                resolved = None
-            if resolved is None:
-                if self._tilingkey_schema is not None:
-                    self._tilingkey_schema.validate_concrete(tk_key)
-                # Snapshot the specialization dicts. The identity below is resolved once from
-                # them while codegen reads them again on a cache miss, so holding the caller's
-                # objects would let a later mutation compile one variant under another's key --
-                # poisoning the entry for every subsequent launch. Memoizing makes that sharper:
-                # a poisoned entry would now outlive the bracket that created it. The memo key
-                # is built from the dict's contents, so a mutated dict simply misses and
-                # resolves afresh.
-                tk_snapshot = None if tk_key is None else dict(tk_key)
-                dtype_snapshot = None if dtype_key is None else dict(dtype_key)
-                resolved = self._resolve_spec_identity(tk_snapshot, dtype_snapshot)
-                if memo_key is not None:
-                    self._bracket_memo[memo_key] = resolved
+            if tk_key is None and dtype_key is None:
+                resolved = _NO_SPEC
+            else:
+                try:
+                    memo_key = (
+                        None if tk_key is None else tuple(sorted(tk_key.items())),
+                        None if dtype_key is None else tuple(sorted(dtype_key.items())),
+                    )
+                    resolved = self._bracket_memo.get(memo_key)
+                except (AttributeError, TypeError):
+                    # Leave malformed or unhashable keys to the schema validators.
+                    memo_key = None
+                    resolved = None
+                if resolved is None:
+                    if self._tilingkey_schema is not None:
+                        self._tilingkey_schema.validate_concrete(tk_key)
+                    # Keep the launcher's keys stable if the caller reuses the dicts later.
+                    tk_snapshot = None if tk_key is None else dict(tk_key)
+                    dtype_snapshot = None if dtype_key is None else dict(dtype_key)
+                    resolved = self._resolve_spec_identity(tk_snapshot, dtype_snapshot)
+                    if memo_key is not None:
+                        self._bracket_memo[memo_key] = resolved
         # get_stream_limit used to validate this on every invocation. Keep foreign
         # handles out of ACL, but validate the fixed explicit stream only once when
         # constructing the launcher. None resolves to a torch NPU stream at launch.
@@ -3044,30 +3049,27 @@ class _TileJitKernel:
         """Bind explicit binary-compilation shapes through the shared policy model."""
         return self._shape_signature_spec.bind_static_shapes(static_shapes)
 
-    def _static_dim_slots(self):
+    def _build_static_dim_slots(self):
         """Cache parameter index, rank, STATIC axes, tail start and storage packing.
 
         Only STATIC/ellipsis dimensions contribute to the compiled-cache key. Fixed
         and dynamic dimensions are still checked by the launch entry on cache hits.
         """
-        slots = self._static_dim_slots_cache
-        if slots is None:
-            from pypto_pro.runtime.shape_policy import StaticDim
+        from pypto_pro.runtime.shape_policy import StaticDim
 
-            slots = []
-            for tensor in self._shape_signature_spec.tensors:
-                if not tensor.requires_binding:
-                    continue
-                rank = len(tensor.dimensions) - int(tensor.has_ellipsis)
-                axes = tuple(axis for axis, dim in enumerate(tensor.dimensions) if isinstance(dim, StaticDim))
-                if not axes and not tensor.has_ellipsis:
-                    # Dynamic-only tensors do not contribute to the compiled
-                    # variant key; their shapes are checked by the launch entry.
-                    continue
-                pack = _pack_factor(tensor.dtype)
-                slots.append((tensor.parameter_index, rank, axes, rank if tensor.has_ellipsis else None, pack))
-            slots = self._static_dim_slots_cache = tuple(slots)
-        return slots
+        slots = []
+        for tensor in self._shape_signature_spec.tensors:
+            if not tensor.requires_binding:
+                continue
+            rank = len(tensor.dimensions) - int(tensor.has_ellipsis)
+            axes = tuple(axis for axis, dim in enumerate(tensor.dimensions) if isinstance(dim, StaticDim))
+            if not axes and not tensor.has_ellipsis:
+                # Dynamic-only tensors do not contribute to the compiled
+                # variant key; their shapes are checked by the launch entry.
+                continue
+            pack = _pack_factor(tensor.dtype)
+            slots.append((tensor.parameter_index, rank, axes, rank if tensor.has_ellipsis else None, pack))
+        return tuple(slots)
 
     def _runtime_static_signature(self, args: tuple) -> tuple[tuple[int, int, int], ...]:
         """Extract a cache key from normalized arguments without binding.
@@ -3075,7 +3077,7 @@ class _TileJitKernel:
         Check the tensors needed for the key once positional arguments are normalized.
         Positivity is checked by full binding on misses and entry on hits.
         """
-        slots = self._static_dim_slots()
+        slots = self._static_dim_slots
         if not slots:
             return ()
         signature = []
@@ -3127,7 +3129,7 @@ class _TileJitKernel:
             spec = _NO_SPEC
         # Hits need only STATIC values, not Signature.bind or BoundDimension objects.
         # Full binding remains authoritative on misses.
-        static_signature = () if self._static_dim_slots_cache == () else self._runtime_static_signature(args)
+        static_signature = self._runtime_static_signature(args) if self._static_dim_slots else ()
 
         # Unified recompile decision: every kernel type keys the per-instance
         # signature cache (AICPU's tilingkey/datatype are rejected at decoration,
@@ -3181,6 +3183,22 @@ class _TileJitKernel:
         return target, sk_cap, effective_schedmode, compile_timeout
 
     def _compile_variant(self, spec: _LaunchSpec, bound_signature):
+        """Serialize misses for one signature across launch and precompile on both backends."""
+        cache_key = (bound_signature.static_signature, spec.dtype_hash, spec.tilingkey_packed)
+        with self._compile_locks_guard:
+            lock = self._compile_locks.get(cache_key)
+            if lock is None:
+                lock = threading.Lock()
+                self._compile_locks[cache_key] = lock
+
+        with lock:
+            # Another caller may have completed the build while we waited.
+            cached = self._compiled_by_signature.get(cache_key)
+            if cached is not None:
+                return cached
+            return self._compile_variant_impl(spec, bound_signature)
+
+    def _compile_variant_impl(self, spec: _LaunchSpec, bound_signature):
         """Codegen + build one variant and install it in the cache. Cache-miss path only.
 
         For tilingkey kernels, ``concrete_key`` selects the concrete field values baked into

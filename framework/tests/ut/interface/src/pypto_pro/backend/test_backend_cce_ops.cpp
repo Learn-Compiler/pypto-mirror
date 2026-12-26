@@ -1304,6 +1304,23 @@ TEST(BackendCceOpsTest, DcciTileDefaultKwargs)
 // Debug ops
 // ============================================================================
 
+TEST(BackendCceOpsTest, DebugDumpIdsAreLocalToEachCodegen)
+{
+    auto tensor = MakeTensorVar("data", {8, 16}, ir::DataType::FP32);
+    auto tile = MakeVar("tile", MakeTileType({16, 32}, ir::DataType::FP16, ir::MemorySpace::Vec));
+    auto dump_tensor = std::make_shared<const ir::Call>("debug.dump_tensor", std::vector<ir::ExprPtr>{tensor},
+                                                        ir::Span::Unknown());
+    auto dump_tile = std::make_shared<const ir::Call>("debug.dump_tile", std::vector<ir::ExprPtr>{tile},
+                                                      ir::Span::Unknown());
+    TestableCCECodegen first(ir::SectionKind::Vector);
+    TestableCCECodegen second(ir::SectionKind::Vector);
+
+    const auto generated = RunCodegen("debug.dump_tensor", dump_tensor, first);
+    EXPECT_NE(generated.find("data.data(), 0, __debug_dump_tensor_0_view"), std::string::npos);
+    EXPECT_EQ(RunCodegen("debug.dump_tensor", dump_tensor, second), generated);
+    EXPECT_NE(RunCodegen("debug.dump_tile", dump_tile, first).find("tile.tile, 1,"), std::string::npos);
+}
+
 TEST(BackendCceOpsTest, DebugDumpTensorStaticNdWindow)
 {
     auto tensor = MakeTensorVar("data", {8, 16}, ir::DataType::FP32);

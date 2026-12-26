@@ -378,10 +378,13 @@ def compile_aicpu_variant(kernel, spec, bound_signature, static_signature):
     # Kernel body via the shared CCE codegen (all IR→C++ emission), bare mode.
     cce_body = generate_aicpu_bare_body(program, arch, op_name, debug_line_info=kernel._debug_line_info is not False)
     sources = generate_aicpu_sources(cce_body, param_specs, op_name)
+    source_file = inspect.getfile(kernel._func)
     build_dir = _jit._make_artifact_build_dir(
         kernel, arch,
         tilingkey_suffix=_jit._static_signature_suffix(static_signature),
+        source_file=source_file,
     )
+    build_dir = _jit._make_jit_thread_dir(build_dir)
     out_dir = _jit._make_tilingkey_dir(build_dir, tilingkey_packed)
     # The source digest keys the library and the per-source intermediate
     # directory: distinct source sets (e.g. different static shapes folding
@@ -411,7 +414,7 @@ def compile_aicpu_variant(kernel, spec, bound_signature, static_signature):
         kernel_name=op_name,
         build_dir=str(out_dir),
         aicpu=True,
-        source_file=inspect.getfile(kernel._func),
+        source_file=source_file,
     )
     kernel._compiled_by_signature[(static_signature, dtype_hash, tilingkey_packed)] = compiled
     return compiled

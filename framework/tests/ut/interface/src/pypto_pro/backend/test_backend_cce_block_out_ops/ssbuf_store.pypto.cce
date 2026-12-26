@@ -1,0 +1,30 @@
+#if defined(__DAV_VEC__)
+#ifndef PYPTO_SYNCED_TILE_DEFINED
+#define PYPTO_SYNCED_TILE_DEFINED
+#include <stdint.h>
+template<class Tile, uint32_t N> struct SyncedTile {
+    using PtoTile = Tile;
+    PtoTile tile;
+    int64_t mutex_ids[N];
+};
+#endif
+class SsbufStruct {
+public:
+    volatile int32_t value;
+};
+#include <pypto_tensor_wrapper.h>
+#include <pypto_dump.h>
+__aicore__ inline void kernel_impl_vector()
+{
+
+    SsbufStruct struct_var = {.value=static_cast<int32_t>(value)};
+    static_assert(sizeof(SsbufStruct) % sizeof(uint32_t) == 0, "SSBUF transfer requires a record size that is a multiple of 4 bytes");
+    static_assert(alignof(SsbufStruct) >= alignof(uint32_t), "SSBUF transfer requires a 4-byte-aligned record");
+    auto* __ssbuf_store_dst_0 = reinterpret_cast<__ssbuf__ uint32_t*>((uint64_t)(0));
+    const auto* __ssbuf_store_src_0 = reinterpret_cast<const uint32_t*>(&struct_var);
+    #pragma unroll
+    for (uint32_t __ssbuf_i = 0; __ssbuf_i < sizeof(SsbufStruct) / sizeof(uint32_t); ++__ssbuf_i) {
+        __ssbuf_store_dst_0[__ssbuf_i] = __ssbuf_store_src_0[__ssbuf_i];
+    }
+}
+#endif

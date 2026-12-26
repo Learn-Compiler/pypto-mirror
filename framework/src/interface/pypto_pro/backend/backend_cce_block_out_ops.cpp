@@ -1613,8 +1613,7 @@ static std::string MakeBlockOutImg2ColCodegenCCE(const ir::CallPtr& op, codegen:
         dynamic_shape += (i ? ", " : "") + std::string("-1");
     }
 
-    static size_t img2col_counter = 0;
-    const std::string suffix = std::to_string(img2col_counter++);
+    const std::string suffix = codegen.AllocTempName("");
     const std::string dst_type_name = "__block_img2col_dst_type_" + suffix;
     const std::string src_type_name = "__block_img2col_src_type_" + suffix;
     const std::string dst_var = "__block_img2col_dst_" + suffix;
@@ -2018,8 +2017,7 @@ static std::string MakeBlockOutSsbufStoreCodegenCCE(const ir::CallPtr& op, codeg
     std::string structName = ResolveSsbufRecord(op->args_[0], codegen, "block.ssbuf_store");
     std::string offset = cce::GetOperandAsCode(codegen, op->args_[1]);
     PRO_CODEGEN_CHECK(ExternalError::INVALID_VAL, !structName.empty()) << "block.ssbuf_store: empty struct name";
-    static size_t ssbufStoreCounter = 0;
-    std::string suffix = "_" + std::to_string(ssbufStoreCounter++);
+    const std::string suffix = codegen.AllocTempName("_");
     std::string dstName = "__ssbuf_store_dst" + suffix;
     std::string srcName = "__ssbuf_store_src" + suffix;
     codegen.Emit("auto* " + dstName + " = reinterpret_cast<__ssbuf__ uint32_t*>((uint64_t)(" + offset + "));");
@@ -2041,8 +2039,7 @@ static std::string MakeBlockOutSsbufLoadCodegenCCE(const ir::CallPtr& op, codege
     std::string structName = ResolveSsbufRecord(op->args_[0], codegen, "block.ssbuf_load");
     std::string offset = cce::GetOperandAsCode(codegen, op->args_[1]);
     PRO_CODEGEN_CHECK(ExternalError::INVALID_VAL, !structName.empty()) << "block.ssbuf_load: empty struct name";
-    static size_t ssbufLoadCounter = 0;
-    std::string suffix = "_" + std::to_string(ssbufLoadCounter++);
+    const std::string suffix = codegen.AllocTempName("_");
     std::string srcName = "__ssbuf_load_src" + suffix;
     std::string dstName = "__ssbuf_load_dst" + suffix;
     codegen.Emit("const auto* " + srcName + " = reinterpret_cast<__ssbuf__ uint32_t*>((uint64_t)(" + offset + "));");
