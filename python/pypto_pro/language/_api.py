@@ -2479,14 +2479,16 @@ def make_tensor(
     shape: Shape,
     stride: Optional[Shape] = None,
     dtype: Optional[DType] = None,
+    layout: Optional[Layout] = None,
 ) -> Tensor:
     """Create a Tensor view over a raw pointer or an existing Tensor.
 
     Args:
         ptr: A ``pl.Ptr[dtype]`` or an existing ``pl.Tensor``
         shape: Shape of the view per axis
-        stride: Optional stride per axis; contiguous when omitted
+        stride: Optional stride per axis for ND only
         dtype: Optional element type for the view
+        layout: Defaults to the source tensor's layout or ND for a raw pointer.
     """
 
 

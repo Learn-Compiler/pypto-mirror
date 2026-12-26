@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from pypto.pypto_impl import ir as _ir_core
-from pypto.pypto_impl.ir import Call, DataType, Expr, Span
+from pypto.pypto_impl.ir import Call, DataType, Expr, Layout, Span
 
 from ..._errors import InvalidShape, InvalidType, NotSupported
 from .._operators import make_binary
@@ -28,6 +28,7 @@ from .._utils import (
     _const_int_value,
     _get_span_or_capture,
     _is_int,
+    _is_none,
     _normalize_expr,
     _to_make_tuple,
 )
@@ -39,6 +40,7 @@ def make_tensor(
     shape: Sequence[int | Expr] | _ir_core.MakeTuple,
     stride: Sequence[int | Expr] | _ir_core.MakeTuple | None = None,
     dtype: DataType | None = None,
+    layout: Layout = Layout.ND,
     span: Span | None = None,
 ) -> Call:
     """Create a tensor view from a raw pointer or an existing tensor.
@@ -57,12 +59,11 @@ def make_tensor(
     Args:
         ptr: Raw pointer expression (PtrType) or source tensor (TensorType)
         shape: New shape dimensions (int or Expr per dimension), or a MakeTuple
-        stride: Optional stride per dimension (int or Expr), or a MakeTuple.
-            If omitted, the IR records an implicit contiguous row-major layout;
-            codegen derives the stride from ``shape`` when needed.
+        stride: Optional ND stride per dimension. TensorType supplies layout defaults.
         dtype: Optional element dtype for the view. If omitted, it is derived
             from the source pointer/tensor's element type; if given, the view is
             created with this dtype (the source is reinterpreted as ``dtype``).
+        layout: Physical layout of the existing data. No conversion is performed.
         span: Optional source span for debugging (auto-captured if not provided)
 
     Returns:
@@ -70,13 +71,16 @@ def make_tensor(
     """
     actual_span = _get_span_or_capture(span)
     shape_tuple = _to_make_tuple(shape, actual_span)
-    if stride is None:
+    if _is_none(stride):
         stride_tuple = _ir_core.MakeTuple([], actual_span)
+    elif layout != Layout.ND:
+        raise NotSupported("pl.make_tensor: explicit stride is only supported for ND layout", span=actual_span)
     else:
         stride_tuple = _to_make_tuple(stride, actual_span)
     kwargs: dict[str, Any] = {}
     if dtype is not None:
         kwargs["dtype"] = dtype
+    kwargs["layout"] = layout
     return _ir_core.create_op_call("ptr.make_tensor", [ptr, shape_tuple, stride_tuple], kwargs, actual_span)
 
 
@@ -276,9 +280,15 @@ def addptr(ptr: Expr, offset: Expr, span: Span | None = None) -> Call:
 
 @op_impl("make_tensor")
 def _build_make_tensor(
-    self, ptr: Expr, shape: Expr, stride: Expr | None = None, dtype: DataType | None = None, *, span: Span,
+    self, ptr: Expr, shape: Expr, stride: Expr | None = None, dtype: DataType | None = None,
+    layout: Layout | None = None, *, span: Span,
 ) -> Call:
-    return make_tensor(ptr, shape, stride, dtype, span=span)
+    if _is_none(layout):
+        source_type = ptr.type
+        layout = source_type.tensor_view.layout if isinstance(source_type, _ir_core.TensorType) else Layout.ND
+    shape = _to_make_tuple(shape, span)
+    self.type_resolver._validate_tensor_layout(shape.elements, layout, self._current_node)
+    return make_tensor(ptr, shape, stride, dtype, layout, span=span)
 
 
 @op_impl("make_ptr")

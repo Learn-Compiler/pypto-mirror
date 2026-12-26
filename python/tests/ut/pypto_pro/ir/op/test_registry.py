@@ -53,7 +53,7 @@ def test_create_op_call_accepts_registered_kwargs():
     call = ir.create_op_call(
         "ptr.make_tensor",
         [src, shape, stride],
-        {"dtype": DataType.FP32},
+        {"dtype": DataType.FP32, "layout": ir.Layout.ND},
         span,
     )
 

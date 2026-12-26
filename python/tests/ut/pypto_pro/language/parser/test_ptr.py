@@ -22,7 +22,7 @@ other space, so the ``.pypto`` golden pins the whole contract.
 from pathlib import Path
 
 from pypto_pro import ir
-from pypto_pro._errors import InvalidShape, InvalidType, InvalidVal, NotSupported
+from pypto_pro._errors import InvalidArgument, InvalidShape, InvalidType, InvalidVal, NotSupported
 import pypto_pro.language as pl
 from pypto_pro.runtime.kernel import parse_target_program
 import pytest
@@ -95,6 +95,81 @@ def kernel(p: pl.Ptr[pl.DT_UINT8], i8: pl.Ptr[pl.DT_INT8], entry: pl.DT_INT64,
 def test_ptr_ir():
     """Whole parsed function text (memref ids normalized) vs the ``.pypto`` golden."""
     assert_ir_matches_dump(_parse(kernel), _GOLDEN_DIR / "test_ptr.pypto")
+
+
+_NON_ND_LAYOUTS = [
+    (pl.NZ, [32, 64], []),
+    (pl.Layout.HIF4_A_ZZ, [32, 64], []),
+    (pl.Layout.HIF4_B_NN, [32, 64], []),
+    (pl.Layout.HIF4_SCALE_ND, [32, 64], []),
+    (pl.Layout.HIF4_SCALE_DN, [32, 64], []),
+    (pl.NCHW, [2, 3, 4, 5], [60, 20, 5, 1]),
+    (pl.NCDHW, [2, 3, 4, 5, 6], [360, 120, 30, 6, 1]),
+]
+
+
+@pytest.mark.parametrize("layout, shape, strides", [(pl.ND, [32, 64], [64, 1]), *_NON_ND_LAYOUTS])
+def test_make_tensor_layout(layout, shape, strides):
+    @pl.jit(arch="3510", auto_mutex=False)
+    def view(src: pl.Tensor[[32, 64], pl.DT_FP16, pl.NZ]):
+        with pl.section_vector():
+            x = pl.make_tensor(src, shape, stride=None, layout=layout)
+            y = pl.make_tensor(x, shape)
+
+    func = _parse(view)
+    for parsed in (func, ir.text_load_function(str(func))):
+        views = [
+            s.targets[0].type.tensor_view for s in parsed.body.stmts
+            if isinstance(s, ir.AssignStmt) and isinstance(s.value, ir.Call) and s.value.name == "ptr.make_tensor"
+        ]
+        assert len(views) == 2
+        for tensor_view in views:
+            assert tensor_view.layout == layout
+            assert [v.value for v in tensor_view.stride] == strides
+
+
+@pytest.mark.parametrize("shape, stride, error, message", [
+    ([32, 64], [64, 1], NotSupported, "stride.*only.*ND"),
+    ([2048], None, InvalidShape, "NZ Tensor requires rank"),
+])
+def test_make_tensor_validates_inherited_layout(shape, stride, error, message):
+    @pl.jit(arch="3510", auto_mutex=False)
+    def view(src: pl.Tensor[[32, 64], pl.DT_FP16, pl.NZ]):
+        with pl.section_vector():
+            x = pl.make_tensor(src, shape, stride)
+
+    with pytest.raises(error, match=message):
+        _parse(view)
+
+
+@pytest.mark.parametrize("layout, shape, stride", [
+    *((layout, shape, [1] * len(shape)) for layout, shape, _ in _NON_ND_LAYOUTS),
+    (pl.NZ, [32, 64], []),
+])
+def test_make_tensor_rejects_non_nd_stride(layout, shape, stride):
+    @pl.jit(arch="3510", auto_mutex=False)
+    def view(ptr: pl.Ptr[pl.DT_FP16]):
+        with pl.section_vector():
+            x = pl.make_tensor(ptr, shape, stride, layout=layout)
+
+    with pytest.raises(NotSupported, match="stride.*only.*ND"):
+        _parse(view)
+
+
+@pytest.mark.parametrize("layout, shape, error, message", [
+    (pl.DN, [32, 64], InvalidArgument, "Unknown layout"),
+    (pl.NZ, [32], InvalidShape, "NZ Tensor requires rank"),
+    (pl.NCHW, [1, 32, 64], InvalidShape, "NCHW Tensor requires rank"),
+    (pl.NCDHW, [1, 2, 32, 64], InvalidShape, "NCDHW Tensor requires rank"),
+])
+def test_make_tensor_rejects_invalid_layout(layout, shape, error, message):
+    @pl.jit(arch="3510", auto_mutex=False)
+    def view(ptr: pl.Ptr[pl.DT_FP16]):
+        with pl.section_vector():
+            x = pl.make_tensor(ptr, shape, layout=layout)
+
+    with pytest.raises(error, match=message):
+        _parse(view)
 
 
 # =============================================================================

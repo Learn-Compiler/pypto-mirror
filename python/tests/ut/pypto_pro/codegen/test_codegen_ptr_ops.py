@@ -98,6 +98,21 @@ def test_tensor_view_cce_rebases_pointer_and_keeps_stride(assert_golden):
     assert ".SetStride<3, 4>(view_0.GetStride(0), view_0.GetStride(1))" in cpp
 
 
+def test_make_tensor_nz_load(assert_golden):
+    @pl.jit(arch="3510", auto_mutex=False)
+    def load_weight(ptr: pl.Ptr[pl.DT_UINT8], rows: pl.DT_INT32):
+        with pl.section_cube():
+            weight = pl.make_tensor(ptr, [rows, 128], dtype=pl.DT_FP16, layout=pl.NZ)
+            tile = pl.make_tile(
+                pl.TileType(shape=[16, 32], dtype=pl.DT_FP16, target_memory=pl.MemorySpace.Mat, layout=pl.NZ),
+                addr=0,
+            )
+            pl.load(tile, weight, [16, 32])
+
+    cube, _ = capture_codegen_targets(load_weight, NpuArch.DAV_3510, "")
+    assert_golden(cube.content, "cce")
+
+
 def test_null_check_reads_the_selected_tensor_pointer():
     @pl.jit
     def kernel(a: pl.Tensor[[16], pl.DT_INT32], b: pl.Tensor[[16], pl.DT_INT32], sel: pl.DT_INT32,

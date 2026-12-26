@@ -43,8 +43,9 @@ def test_explicit_span_overrides_auto_capture():
     x = _tensor_var("x")
     explicit = ir.Span("custom.py", 100, 20)
 
-    result = ptr_ops.make_tensor(x, [64], [1], span=explicit)
+    result = ptr_ops.make_tensor(x, [8, 8], None, DataType.FP32, ir.Layout.NZ, span=explicit)
 
+    assert result.type.tensor_view.layout == ir.Layout.NZ
     assert result.span.filename == "custom.py"
     assert result.span.begin_line == 100
     assert result.span.begin_column == 20

@@ -115,7 +115,7 @@ def _build_remote_tensor(self, window, tensor, peer, *, span: Span | None = None
         {},
         span,
     )
-    return make_tensor(ptr, tensor_shape(source, span), None, None, span)
+    return make_tensor(ptr, tensor_shape(source, span), span=span)
 
 
 @op_impl("dist.remote_ptr")

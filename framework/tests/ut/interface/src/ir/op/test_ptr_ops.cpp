@@ -135,13 +135,15 @@ TEST_F(PtrOpsTest, AddPtr_NonIntegerOffset_Throws)
 // ptr.make_tensor
 // ============================================================================
 
+constexpr auto kNdLayout = std::pair{"layout", static_cast<int>(Layout::ND)};
+
 TEST_F(PtrOpsTest, MakeTensor_PtrShapeStride_ReturnsTensorType)
 {
     auto& reg = OpRegistry::GetInstance();
     auto ptr = MakePtrVar("p", DataType::FP16);
     auto shape = MakeIntTuple({16, 32});
     auto stride = MakeIntTuple({32, 1});
-    auto call = reg.Create("ptr.make_tensor", {ptr, shape, stride}, Sp());
+    auto call = reg.Create("ptr.make_tensor", {ptr, shape, stride}, {kNdLayout}, Sp());
     auto rt = As<TensorType>(call->GetType());
     ASSERT_NE(rt, nullptr);
     EXPECT_EQ(rt->dtype_, DataType::FP16);
@@ -165,7 +167,7 @@ TEST_F(PtrOpsTest, MakeTensor_OnlyRuntimeAxesAreDynamic)
         std::vector<ExprPtr>{std::make_shared<ConstInt>(8, DataType::INT64, Sp()), n}, Sp());
     auto stride = std::make_shared<MakeTuple>(
         std::vector<ExprPtr>{step, std::make_shared<ConstInt>(2, DataType::INT64, Sp())}, Sp());
-    auto call = reg.Create("ptr.make_tensor", {ptr, shape, stride}, Sp());
+    auto call = reg.Create("ptr.make_tensor", {ptr, shape, stride}, {kNdLayout}, Sp());
     auto type = As<TensorType>(call->GetType());
     EXPECT_EQ(As<ConstInt>(type->shape_[0])->value_, 8);
     EXPECT_EQ(As<ConstInt>(type->shape_[1])->value_, -1);
@@ -174,7 +176,7 @@ TEST_F(PtrOpsTest, MakeTensor_OnlyRuntimeAxesAreDynamic)
     EXPECT_EQ(call->args_[1], shape);
     EXPECT_EQ(call->args_[2], stride);
 
-    auto contiguous = reg.Create("ptr.make_tensor", {ptr, shape, MakeIntTuple({})}, Sp());
+    auto contiguous = reg.Create("ptr.make_tensor", {ptr, shape, MakeIntTuple({})}, {kNdLayout}, Sp());
     const auto& view = As<TensorType>(contiguous->GetType())->tensor_view_;
     EXPECT_EQ(As<ConstInt>(view.stride[0])->value_, -1);
     EXPECT_EQ(As<ConstInt>(view.stride[1])->value_, 1);
@@ -199,13 +201,13 @@ TEST_F(PtrOpsTest, MakeTensor_TensorSourceUsesSourceOrExplicitDtype)
     auto shape = MakeIntTuple({8, 16});
     auto stride = MakeIntTuple({16, 1});
 
-    auto default_call = reg.Create("ptr.make_tensor", {tensor, shape, stride}, Sp());
+    auto default_call = reg.Create("ptr.make_tensor", {tensor, shape, stride}, {kNdLayout}, Sp());
     auto default_type = As<TensorType>(default_call->GetType());
     ASSERT_NE(default_type, nullptr);
     EXPECT_EQ(default_type->dtype_, DataType::FP32);
     EXPECT_EQ(default_type->shape_.size(), 2u);
 
-    std::vector<std::pair<std::string, std::any>> kwargs = {{"dtype", DataType::FP16}};
+    std::vector<std::pair<std::string, std::any>> kwargs = {kNdLayout, {"dtype", DataType::FP16}};
     auto cast_call = reg.Create("ptr.make_tensor", {tensor, shape, stride}, kwargs, Sp());
     auto cast_type = As<TensorType>(cast_call->GetType());
     ASSERT_NE(cast_type, nullptr);
@@ -218,15 +220,16 @@ TEST_F(PtrOpsTest, MakeTensor_WrongArgCount_Throws)
     auto& reg = OpRegistry::GetInstance();
     auto ptr = MakePtrVar("p", DataType::FP16);
     auto shape = MakeIntTuple({16});
-    EXPECT_THROW((void)reg.Create("ptr.make_tensor", {ptr, shape}, Sp()), npu::tile_fwk::Error);
+    EXPECT_THROW((void)reg.Create("ptr.make_tensor", {ptr, shape}, {kNdLayout}, Sp()), npu::tile_fwk::Error);
 }
 
 TEST_F(PtrOpsTest, MakeTensor_NonPtrFirst_Throws)
 {
     auto& reg = OpRegistry::GetInstance();
-    EXPECT_THROW((void)reg.Create("ptr.make_tensor",
-                                  {MakeScalarVar("s", DataType::FP32), MakeIntTuple({16}), MakeIntTuple({1})}, Sp()),
-                 npu::tile_fwk::Error);
+    EXPECT_THROW(
+        (void)reg.Create("ptr.make_tensor", {MakeScalarVar("s", DataType::FP32), MakeIntTuple({16}), MakeIntTuple({1})},
+                         {kNdLayout}, Sp()),
+        npu::tile_fwk::Error);
 }
 
 TEST_F(PtrOpsTest, MakeTensor_ShapeStrideMismatch_Throws)
@@ -235,7 +238,7 @@ TEST_F(PtrOpsTest, MakeTensor_ShapeStrideMismatch_Throws)
     auto ptr = MakePtrVar("p", DataType::FP32);
     auto shape = MakeIntTuple({16, 32});
     auto stride = MakeIntTuple({1}); // rank mismatch
-    EXPECT_THROW((void)reg.Create("ptr.make_tensor", {ptr, shape, stride}, Sp()), npu::tile_fwk::Error);
+    EXPECT_THROW((void)reg.Create("ptr.make_tensor", {ptr, shape, stride}, {kNdLayout}, Sp()), npu::tile_fwk::Error);
 }
 
 // ----------------------------------------------------------------------------
@@ -252,7 +255,7 @@ TEST_F(PtrOpsTest, MakeTensor_SubByteContiguousInnermost_Ok)
 {
     auto& reg = OpRegistry::GetInstance();
     auto ptr = MakePtrVar("p", DataType::FP4E2M1);
-    auto call = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 64}), MakeIntTuple({64, 1})}, Sp());
+    auto call = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 64}), MakeIntTuple({64, 1})}, {kNdLayout}, Sp());
     auto rt = As<TensorType>(call->GetType());
     ASSERT_NE(rt, nullptr);
     EXPECT_EQ(rt->dtype_, DataType::FP4E2M1);
@@ -263,8 +266,9 @@ TEST_F(PtrOpsTest, MakeTensor_SubByteStridedInnermost_Throws)
 {
     auto& reg = OpRegistry::GetInstance();
     auto ptr = MakePtrVar("p", DataType::FP4E2M1);
-    EXPECT_THROW((void)reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 32}), MakeIntTuple({64, 2})}, Sp()),
-                 npu::tile_fwk::Error);
+    EXPECT_THROW(
+        (void)reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 32}), MakeIntTuple({64, 2})}, {kNdLayout}, Sp()),
+        npu::tile_fwk::Error);
 }
 
 TEST_F(PtrOpsTest, MakeTensor_SubByteRuntimeInnermostStride_Throws)
@@ -275,7 +279,7 @@ TEST_F(PtrOpsTest, MakeTensor_SubByteRuntimeInnermostStride_Throws)
     std::vector<ExprPtr> elems = {std::make_shared<ConstInt>(64, DataType::INT64, Sp()),
                                   MakeScalarVar("runtime_stride", DataType::INT64)};
     auto stride = std::make_shared<MakeTuple>(elems, Sp());
-    EXPECT_THROW((void)reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 32}), stride}, Sp()),
+    EXPECT_THROW((void)reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 32}), stride}, {kNdLayout}, Sp()),
                  npu::tile_fwk::Error);
 }
 
@@ -284,7 +288,7 @@ TEST_F(PtrOpsTest, MakeTensor_SubByteEmptyStride_Ok)
     auto& reg = OpRegistry::GetInstance();
     auto ptr = MakePtrVar("p", DataType::FP4E2M1);
     // An empty stride tuple means "contiguous row-major", so there is nothing to reject.
-    auto call = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 64}), MakeIntTuple({})}, Sp());
+    auto call = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 64}), MakeIntTuple({})}, {kNdLayout}, Sp());
     auto rt = As<TensorType>(call->GetType());
     ASSERT_NE(rt, nullptr);
     EXPECT_EQ(rt->dtype_, DataType::FP4E2M1);
@@ -295,7 +299,7 @@ TEST_F(PtrOpsTest, MakeTensor_WholeByteStridedInnermost_Ok)
     auto& reg = OpRegistry::GetInstance();
     auto ptr = MakePtrVar("p", DataType::FP16);
     // Whole-byte elements are individually addressable, so a strided innermost axis is fine.
-    auto call = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 32}), MakeIntTuple({64, 2})}, Sp());
+    auto call = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 32}), MakeIntTuple({64, 2})}, {kNdLayout}, Sp());
     auto rt = As<TensorType>(call->GetType());
     ASSERT_NE(rt, nullptr);
     EXPECT_EQ(rt->dtype_, DataType::FP16);
@@ -305,7 +309,7 @@ TEST_F(PtrOpsTest, MakeTensor_DtypeKwargImposesTheSubByteRule)
 {
     auto& reg = OpRegistry::GetInstance();
     auto ptr = MakePtrVar("p", DataType::UINT8); // whole-byte *source*
-    std::vector<std::pair<std::string, std::any>> kwargs = {{"dtype", DataType::FP4E2M1}};
+    std::vector<std::pair<std::string, std::any>> kwargs = {kNdLayout, {"dtype", DataType::FP4E2M1}};
     // Reinterpreted as fp4, so the rule applies even though the source dtype would not trip it.
     EXPECT_THROW(
         (void)reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 32}), MakeIntTuple({64, 2})}, kwargs, Sp()),
@@ -316,7 +320,7 @@ TEST_F(PtrOpsTest, MakeTensor_DtypeKwargLiftsTheSubByteRule)
 {
     auto& reg = OpRegistry::GetInstance();
     auto ptr = MakePtrVar("p", DataType::FP4E2M1); // sub-byte *source*
-    std::vector<std::pair<std::string, std::any>> kwargs = {{"dtype", DataType::UINT8}};
+    std::vector<std::pair<std::string, std::any>> kwargs = {kNdLayout, {"dtype", DataType::UINT8}};
     // Reinterpreted as bytes, which are addressable, so the strided innermost axis is allowed.
     auto call = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({128, 32}), MakeIntTuple({64, 2})}, kwargs, Sp());
     auto rt = As<TensorType>(call->GetType());

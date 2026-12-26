@@ -561,16 +561,18 @@ TEST(SanitizerReplay, GmReplayKeepsOrdinaryAndMergedWindowsDistinct)
     EXPECT_EQ(findings[0].location, "kernel.py:19");
 }
 
+constexpr auto kNdLayout = std::pair{"layout", static_cast<int>(ir::Layout::ND)};
+
 TEST(SanitizerReplay, MakeTensorChecksByteFootprintAgainstLogicalTensorSize)
 {
     auto& reg = ir::OpRegistry::GetInstance();
     auto src = MakeTensorVar("src", {2, 3}, ir::DataType::FP32);
     auto shape = MakeIntTuple({2, 3});
-    auto compact = reg.Create("ptr.make_tensor", {src, shape, MakeIntTuple({})}, Sp());
+    auto compact = reg.Create("ptr.make_tensor", {src, shape, MakeIntTuple({})}, {kNdLayout}, Sp());
     ExpectViewRecord(compact, 24, 24, 0);
 
-    auto wide = reg.Create("ptr.make_tensor", {src, shape, MakeIntTuple({12, 1})}, {{"dtype", ir::DataType::FP16}},
-                           Sp());
+    auto wide = reg.Create("ptr.make_tensor", {src, shape, MakeIntTuple({12, 1})},
+                           {kNdLayout, {"dtype", ir::DataType::FP16}}, Sp());
     ExpectViewRecord(wide, 30, 24, 1);
 }
 
@@ -578,10 +580,10 @@ TEST(SanitizerReplay, MakeTensorDistinguishesRawPointerAndStridedSource)
 {
     auto& reg = ir::OpRegistry::GetInstance();
     auto ptr = MakePtrVar("ptr", ir::DataType::FP16);
-    auto src = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({2, 3}), MakeIntTuple({8, 1})}, Sp());
+    auto src = reg.Create("ptr.make_tensor", {ptr, MakeIntTuple({2, 3}), MakeIntTuple({8, 1})}, {kNdLayout}, Sp());
     ExpectViewRecord(src, 22, -1, 0);
 
-    auto view = reg.Create("ptr.make_tensor", {src, MakeIntTuple({11}), MakeIntTuple({})}, Sp());
+    auto view = reg.Create("ptr.make_tensor", {src, MakeIntTuple({11}), MakeIntTuple({})}, {kNdLayout}, Sp());
     ExpectViewRecord(view, 22, 22, 0);
 }
 
@@ -592,7 +594,7 @@ TEST(SanitizerReplay, MakeTensorUsesMemRefCapacityBeforeViewStride)
     auto type = std::make_shared<ir::TensorType>(std::vector<int64_t>{2, 3}, ir::DataType::FP16, memref, layout);
     auto src = std::make_shared<ir::Var>("src", type, Sp());
     auto& reg = ir::OpRegistry::GetInstance();
-    auto view = reg.Create("ptr.make_tensor", {src, MakeIntTuple({16}), MakeIntTuple({})}, Sp());
+    auto view = reg.Create("ptr.make_tensor", {src, MakeIntTuple({16}), MakeIntTuple({})}, {kNdLayout}, Sp());
     ExpectViewRecord(view, 32, 32, 0);
 }
 

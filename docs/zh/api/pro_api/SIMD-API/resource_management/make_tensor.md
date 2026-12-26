@@ -14,7 +14,7 @@
 
 ## 功能说明
 
-用一个裸指针（pypto_pro.language.Ptr[dtype]）或已有Tensor，加上显式的shape和可选的stride，构造一个Tensor视图。Tensor视图本身不分配内存，只为同一段GM地址设置“形状 + 步长”的解释，之后即可像普通GM Tensor一样被[load](../memory_data_movement/load.md)/[store](../memory_data_movement/store.md)使用。省略stride时，接口根据shape自动生成连续的行主序stride。
+用一个裸指针（pypto_pro.language.Ptr[dtype]）或已有Tensor，加上显式的shape和可选的stride，构造一个Tensor视图。Tensor视图本身不分配内存，只为同一段GM地址设置“形状 + 步长”的解释，之后即可像普通GM Tensor一样被[load](../memory_data_movement/load.md)/[store](../memory_data_movement/store.md)使用。在ND、NCHW和NCDHW布局下，省略stride时，接口根据shape自动生成连续的行主序stride。
 
 常与[pypto_pro.language.addptr](addptr.md)配合：用addptr切出workspace的某一段地址，再用make_tensor把它包装成可读写的Tensor。
 
@@ -32,6 +32,7 @@ pypto_pro.language.make_tensor(
     shape: Sequence[int],
     stride: Optional[Sequence[int]] = None,
     dtype: Optional[DataType] = None,
+    layout: Optional[Layout] = None,
 ) -> Tensor
 ```
 
@@ -41,8 +42,9 @@ pypto_pro.language.make_tensor(
 |---|---|---|
 | ptr | 输入 | 用于构造Tensor视图的地址对象，Ptr或Tensor类型。创建的Tensor视图与源对象共享数据地址。 |
 | shape | 输入 | Tensor形状，整数序列（列表或元组）；每一维可以是整型常量或运行时整型标量表达式。 |
-| stride | 输入 | Tensor步长，可选的整数序列（列表或元组），单位为元素；每一项可以是整型常量或运行时整型标量表达式。显式传入时，长度必须与shape的维数相同，元素[i0, i1, ...]相对ptr的元素偏移为i0 × stride[0] + i1 × stride[1] + ...。省略时自动生成连续行主序stride。对于亚字节数据类型，最内层维必须连续，即最后一项stride必须为1。 |
+| stride | 输入 | Tensor步长，可选的整数序列（列表或元组），单位为元素；每一项可以是整型常量或运行时整型标量表达式。仅ND布局支持显式传入stride。显式传入时，长度必须与shape的维数相同，元素[i0, i1, ...]相对ptr的元素偏移为i0 × stride[0] + i1 × stride[1] + ...。省略时，ND、NCHW和NCDHW布局自动生成连续行主序stride，NZ和HIF4布局不生成逐维stride。对于亚字节数据类型，最内层维必须连续，即最后一项stride必须为1。 |
 | dtype | 输入 | Tensor元素类型，[DataType](../basic_data_structures/DataType.md)类型，可选。传入时按该类型解释源地址；省略时沿用源指针或源Tensor的数据类型。 |
+| layout | 输入 | 数据在内存中的实际布局，类型为[Layout](../basic_data_structures/Layout.md)。Tensor输入默认沿用源Tensor的布局，裸指针输入默认使用ND。可显式指定布局来覆盖默认值。支持ND、NZ（至少二维）、NCHW（四维）、NCDHW（五维）、`HIF4_A_ZZ`、`HIF4_B_NN`、`HIF4_SCALE_ND`和`HIF4_SCALE_DN`。 |
 
 ## 约束说明
 

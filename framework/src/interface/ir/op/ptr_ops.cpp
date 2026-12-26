@@ -107,9 +107,6 @@ static std::vector<ExprPtr> TensorTypeAxes(const std::vector<ExprPtr>& operands)
 TypePtr DeduceMakeTensorType([[maybe_unused]] const std::vector<ExprPtr>& args,
                              [[maybe_unused]] const std::vector<std::pair<std::string, std::any>>& kwargs)
 {
-    // ptr.make_tensor: Create a tensor view from a pointer (or an existing tensor) with
-    // shape and optional strides. An empty stride tuple means an implicit contiguous
-    // row-major layout. Args: (ptr_or_tensor, shape_tuple, stride_tuple)
     PRO_IR_CHECK(ExternalError::INVALID_ARGUMENT, args.size() == 0x3)
         << "ptr.make_tensor requires exactly 3 arguments (ptr, shape, stride), but got " << args.size();
 
@@ -130,7 +127,7 @@ TypePtr DeduceMakeTensorType([[maybe_unused]] const std::vector<ExprPtr>& args,
     auto shapeTuple = As<MakeTuple>(args[1]);
     PRO_IR_CHECK(ExternalError::INVALID_SHAPE, shapeTuple) << "ptr.make_tensor requires shape to be a MakeTuple";
 
-    // Third argument must be MakeTuple (stride); an empty tuple means implicit contiguous stride.
+    // An empty stride tuple selects the layout's default strides.
     auto strideTuple = As<MakeTuple>(args[2]);
     PRO_IR_CHECK(ExternalError::INVALID_TYPE, strideTuple) << "ptr.make_tensor requires stride to be a MakeTuple";
 
@@ -162,18 +159,19 @@ TypePtr DeduceMakeTensorType([[maybe_unused]] const std::vector<ExprPtr>& args,
     }
 
     auto shape = TensorTypeAxes(shapeTuple->elements_);
-    TensorView view(TensorTypeAxes(stride), Layout::ND);
+    const auto layout = static_cast<Layout>(GetOpKwarg<int>(kwargs, "layout"));
+    TensorView view(TensorTypeAxes(stride), layout);
     return std::make_shared<TensorType>(std::move(shape), resultDtype, std::nullopt, std::move(view));
 }
 
 REGISTER_OP("ptr.make_tensor")
     .set_op_category("PtrOp")
-    .set_description("Create a tensor view from a pointer or an existing tensor with shape and optional strides"
-                     " (an empty stride means contiguous row-major layout; emits pto.make_tensor_view)")
+    .set_description("Create a tensor view over existing storage with the given shape and layout")
     .add_argument("ptr", "Input raw pointer (PtrType) or source tensor (TensorType)")
     .add_argument("shape", "New shape dimensions (MakeTuple of ConstInt)")
-    .add_argument("stride", "Stride per dimension (MakeTuple of ConstInt or Var; empty means contiguous)")
+    .add_argument("stride", "Explicit ND strides or an empty tuple for the layout default")
     .set_attr<DataType>("dtype")
+    .set_attr<int>("layout")
     .f_deduce_type([]([[maybe_unused]] const std::vector<ExprPtr>& args,
                       [[maybe_unused]] const std::vector<std::pair<std::string, std::any>>& kwargs) {
         return DeduceMakeTensorType(args, kwargs);

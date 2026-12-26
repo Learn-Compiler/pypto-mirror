@@ -12,7 +12,7 @@ function kernel incast(ptr<struct<Window>> %win_0, tensor<1 x 8, int32_t, tensor
     ptr<int32_t> %ptr_0 = dist.remote_ptr(%win_0, tensor.data_ptr(%buf_0), 1);
     ptr<int32_t> %_expr_tmp_1_0 = ptr.addptr(%ptr_0, 8);
     tuple<int64_t, int64_t> %_tuple_anchor_2_0 = tuple(1, 8);
-    tensor<1 x 8, int32_t, tensor_view<8 x 1, ND>> %_expr_tmp_3_0 = ptr.make_tensor(%_expr_tmp_1_0, tuple(1, 8), tuple(), dtype=int32_t);
+    tensor<1 x 8, int32_t, tensor_view<8 x 1, ND>> %_expr_tmp_3_0 = ptr.make_tensor(%_expr_tmp_1_0, tuple(1, 8), tuple(), dtype=int32_t, layout=0);
     tuple<int64_t, int64_t> %_tuple_anchor_4_0 = tuple(0, 0);
     block.load(%tile_0, %_expr_tmp_3_0, tuple(0, 0));
     ptr<int32_t> %_expr_tmp_5_0 = dist.remote_ptr(%win_0, %workspace_0, 1);
@@ -20,7 +20,7 @@ function kernel incast(ptr<struct<Window>> %win_0, tensor<1 x 8, int32_t, tensor
     ptr<int32_t> %_expr_tmp_6_0 = dist.remote_ptr(%win_0, tensor.data_ptr(%buf_0), 1);
     ptr<int32_t> %off_0 = ptr.addptr(%_expr_tmp_6_0, 4);
     tuple<int64_t, int64_t> %_tuple_anchor_7_0 = tuple(1, 8);
-    tensor<1 x 8, int32_t, tensor_view<8 x 1, ND>> %_expr_tmp_8_0 = ptr.make_tensor(%off_0, tuple(1, 8), tuple(), dtype=int32_t);
+    tensor<1 x 8, int32_t, tensor_view<8 x 1, ND>> %_expr_tmp_8_0 = ptr.make_tensor(%off_0, tuple(1, 8), tuple(), dtype=int32_t, layout=0);
     tuple<int64_t, int64_t> %_tuple_anchor_9_0 = tuple(0, 0);
     block.load(%tile_0, %_expr_tmp_8_0, tuple(0, 0));
     ptr<int32_t> %_expr_tmp_10_0 = tensor.data_ptr(%buf_0);
