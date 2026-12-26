@@ -36,7 +36,7 @@ from ..._errors import (
     current_span,
 )
 from ..typing._tiling import get_tiling_fields, get_tiling_tuple_type, is_tiling_class
-from ..typing.direction import Local
+from ..typing.direction import Local, Output
 from ..typing.shape import _ShapePolicy
 from ..typing.struct import _struct_type_of
 from ._assignment_parser import AssignmentParserMixin
@@ -520,6 +520,7 @@ class ASTParser(
         self._call_struct_types.clear()
 
         local_indices = []
+        output_indices = []
         runtime_index = 0
         with self.builder.function(func_name, func_span, func_type=func_type) as f:
             for parameter_index, arg in enumerate(args_to_process):
@@ -534,6 +535,8 @@ class ASTParser(
                     continue
                 if self._parse_function_param(arg, f, parameter_index, callsite_type):
                     local_indices.append(runtime_index)
+                if self._kernel_entry and self.type_resolver.param_directions.get(parameter_index) is Output:
+                    output_indices.append(runtime_index)
                 runtime_index += 1
                 if callsite_param_buffers:
                     # The parameter reaches whatever the caller passed, so an op of this body
@@ -593,6 +596,8 @@ class ASTParser(
         attrs.update(func_attrs or {})
         if local_indices:
             attrs["local"] = local_indices
+        if output_indices:
+            attrs["output"] = output_indices
         if self._target == ir.SectionKind.Aicpu and inferred:
             # AICPU status ABI: `return <int>` carries a KERNEL_STATUS code for
             # the entry wrappers to propagate, not a data value -- the kernel's

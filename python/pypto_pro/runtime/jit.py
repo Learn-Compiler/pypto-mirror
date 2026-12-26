@@ -52,6 +52,7 @@ from pypto_pro.runtime.entry_params import (
     pack_launch_args as _pack_launch_args,
 )
 from pypto_pro.runtime.entry_params import tensor_dynamic_axes
+from pypto_pro.runtime.exception_dump import _build_debug_compile_cmd
 from pypto_pro.runtime.kernel import (
     KernelSourceInfo,
     extract_func_source_info,
@@ -225,10 +226,10 @@ class CompiledKernel:
     # True when the generated kernel uses only vector (AIV) cores (no cube code),
     # so its native block budget comes from the vector core count alone.
     is_aiv_only: bool = False
-    # Identity and artifacts of the generated kernel, forwarded to the exception-dump
-    # bookkeeping on every launch.
+    # Identity and artifacts of the generated kernel; they build the exception-dump debug command.
     kernel_name: str = ""
     build_dir: str = ""
+    debug_cmd: str | None = dataclasses.field(init=False, default=None, repr=False, compare=False)
     # Kernel source path: supplies the report locations (records carry lines).
     source_file: str = ""
     has_cube: bool = False
@@ -745,7 +746,7 @@ class _LaunchPlan:
 def _build_simd_launch_entry(compiled: CompiledKernel):
     """Bind the native SIMD entry once; only stream and Tiling vary per launch."""
     try:
-        launch = _bind_kernel_launch(compiled.lib_path, compiled.launch_param)
+        launch = _bind_kernel_launch(compiled.lib_path, compiled.launch_param, compiled.debug_cmd)
     except RuntimeError as exc:
         _raise_native_error(exc, fallback=RuntimeFailure)
 
@@ -753,32 +754,8 @@ def _build_simd_launch_entry(compiled: CompiledKernel):
     tiling_index = next(
         (i for i, param in enumerate(compiled.launch_param.params) if param.kind == ParamKind.TILING), None
     )
-    logger = logging.getLogger()
-    # The exception callback reads the launch state registered from Python. The schema is
-    # refreshed only when switching between same-named compiled variants.
-    from pypto_pro.runtime.exception_dump import (
-        discard_dump_schema,
-        prepare_dump_schema,
-        set_dump_runtime_info,
-        sync_dump_runtime_info,
-    )
-
-    try:
-        indices = prepare_dump_schema(compiled)
-        if indices is None:
-            dump_slots = None
-        elif indices:
-            plan = _LaunchPlan(compiled.param_specs)
-            dump_slots = tuple((i, plan.slots[i].struct_layout) for i in indices)
-        else:
-            # No pointer-like parameter needs a byte size; the launch state is still synced.
-            dump_slots = ()
-    except Exception:
-        logger.exception("Failed to register exception-dump schema for %s", compiled.kernel_name)
-        dump_slots = None
 
     def entry(args: tuple, blocks: int, stream):
-        nonlocal dump_slots
         if stream is None:
             import torch_npu
 
@@ -791,36 +768,10 @@ def _build_simd_launch_entry(compiled: CompiledKernel):
         # read its byte size after the native entry validates the arguments.
         if tiling_index is not None:
             args = _tiling_pack_args(args, device=None, device_id=device_id, index=tiling_index, stream=stream)
-        if dump_slots is None:
-            discard_dump_schema(compiled)
-        else:
-            try:
-                dump_sizes = tuple(
-                    layout[0]
-                    if layout is not None
-                    else (arg.numel() * arg.element_size() if isinstance(arg, torch.Tensor) else 0)
-                    for index, layout in dump_slots
-                    for arg in (args[index],)
-                )
-                # The native entry saturates the request to uint32 before it reaches the ABI.
-                if not sync_dump_runtime_info(compiled, device_id, handle, min(blocks, 0xFFFFFFFF), dump_sizes):
-                    dump_slots = None
-            except Exception:
-                logger.exception("Failed to prepare exception dump for %s at kernel launch", compiled.kernel_name)
-                discard_dump_schema(compiled)
-                dump_slots = None
         try:
-            result = launch(args, blocks, handle, device_id)
+            return launch(args, blocks, handle, device_id)
         except RuntimeError as exc:
             _raise_native_error(exc)
-        if dump_slots is not None and 0 <= result != min(blocks, 0xFFFFFFFF):
-            # An "auto" launch (blocks == 0) resolves the real core count inside call_kernel;
-            # record it so an exception dump replays the true geometry.
-            try:
-                set_dump_runtime_info(compiled, device_id, handle, result, dump_sizes)
-            except Exception:
-                logger.exception("Failed to record resolved block dim for %s", compiled.kernel_name)
-        return result
 
     return entry
 
@@ -3257,6 +3208,7 @@ class _TileJitKernel:
             needs_print_debug=cg.needs_print_debug,
             sk_cap=sk_cap,
         )
+        compiled.debug_cmd = _build_debug_compile_cmd(compiled)
         if cg.sanitizer:
             # Pre-bind the sanitizer wrapper as the launch entry: it allocates
             # the GM log buffer, appends the hidden sanitizer_log arguments,

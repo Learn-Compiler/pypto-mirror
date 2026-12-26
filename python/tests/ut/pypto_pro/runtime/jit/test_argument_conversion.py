@@ -215,6 +215,7 @@ def packed_entry(monkeypatch, simd_library, npu_tensors):
         record, calls = _packed_recorder(n_words)
         path = simd_library(record)
         compiled = _compiled_simd(path, launch_param, kernel_name=kernel_name, **kwargs)
+        compiled.debug_cmd = _jit._build_debug_compile_cmd(compiled)
         entry = _build_launch_entry(compiled)
         stream = SimpleNamespace(_as_parameter_=ctypes.c_void_p(handle) if handle is not None else None,
                                  device=_mock_device("npu:0"))
@@ -431,6 +432,15 @@ def test_simd_prepares_tiling_before_native_launch(monkeypatch, simd_library, tm
     log_buffer = torch.empty(16, dtype=torch.int8)
     tail = (log_buffer, 32) if sanitizer else ()
     calls = []
+    dump_sizes = []
+    nbytes = torch.Tensor.nbytes
+
+    def record_size(arg):
+        size = nbytes.__get__(arg)
+        dump_sizes.append(size)
+        return size
+
+    monkeypatch.setattr(torch.Tensor, "nbytes", property(record_size))
 
     @ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_uint32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64))
     def record(blocks, stream, words):
@@ -447,6 +457,7 @@ def test_simd_prepares_tiling_before_native_launch(monkeypatch, simd_library, tm
         lib_path=simd_library(record), launch_param=params,
         build_dir=str(tmp_path), kernel_name="test_raw_tiling_dump",
     )
+    compiled.debug_cmd = _jit._build_debug_compile_cmd(compiled)
     entry = _build_launch_entry(compiled)
     stream = SimpleNamespace(_as_parameter_=None, device=_mock_device("npu:0"))
     for counts in ((-3, 64), (5, 128)):
@@ -468,6 +479,10 @@ def test_simd_prepares_tiling_before_native_launch(monkeypatch, simd_library, tm
         entry((workspace, tiling, *tail), _BLOCK_DIM, stream)
     assert len(calls) == 2
     record_stream.assert_not_called()
+    # The exception dump is enabled here and sizes every pointer-like argument once per launch.
+    expected_sizes = [8, size, 16] if sanitizer else [8, size]
+    assert compiled.debug_cmd is not None
+    assert dump_sizes == expected_sizes * 2
 
 
 def test_simd_library_requires_launch_entry(tmp_path):
@@ -604,7 +619,7 @@ def test_simd_reuses_codegen_launch_param_and_native_entry(monkeypatch, simd_lib
         assert calls[-1] == (_BLOCK_DIM, 42, (x.data_ptr(), 0x40000000, out.data_ptr(), rows, 8))
 
     _jit._LaunchPlan.assert_not_called()
-    bind.assert_called_once_with(compiled.lib_path, cg.launch_param)
+    bind.assert_called_once_with(compiled.lib_path, cg.launch_param, None)
 
 
 def test_ctypes_plan_preserves_dynamic_slots_and_packing():
@@ -1577,8 +1592,8 @@ def test_cached_launch_passes_actual_stream_without_python_query(monkeypatch, si
     config_lookup.assert_not_called()
 
 
-@pytest.mark.parametrize("stream", [42, None], ids=["explicit-stream", "implicit-stream"])
-def test_no_args_simd_entry_calls_two_parameter_launcher(monkeypatch, simd_library, stream):
+@pytest.mark.parametrize("debug_cmd,stream", [(None, 42), ("", None)], ids=["missing-schema", "empty-schema"])
+def test_no_args_simd_entry_calls_two_parameter_launcher(monkeypatch, simd_library, debug_cmd, stream):
     monkeypatch.setitem(sys.modules, "torch", torch)
     calls = []
 
@@ -1588,48 +1603,11 @@ def test_no_args_simd_entry_calls_two_parameter_launcher(monkeypatch, simd_libra
         return blocks
 
     compiled = CompiledKernel(simd_library(launch), make_launch_param(name="test_no_args"), kernel_name="test_no_args")
+    compiled.debug_cmd = debug_cmd
     entry = _build_launch_entry(compiled)
     for blocks in (8, 12):
         assert entry((), blocks, SimpleNamespace(device=_mock_device("npu:0"), _as_parameter_=stream)) == blocks
     assert calls == [(8, stream), (12, stream)]
-
-
-def test_simd_entry_keeps_exception_dump_in_sync(monkeypatch, simd_library, npu_tensors):
-    """The Python exception dump follows the native launch: registered once, synced per launch."""
-    dump = importlib.import_module("pypto_pro.runtime.exception_dump")
-    prepare = MagicMock(return_value=(1,))
-    sync = MagicMock(return_value=True)
-    update = MagicMock()
-    discard = MagicMock()
-    monkeypatch.setattr(dump, "prepare_dump_schema", prepare)
-    monkeypatch.setattr(dump, "sync_dump_runtime_info", sync)
-    monkeypatch.setattr(dump, "set_dump_runtime_info", update)
-    monkeypatch.setattr(dump, "discard_dump_schema", discard)
-    _set_launch_torch(monkeypatch, torch)
-
-    x = torch.empty(16, dtype=torch.float32)
-    workspace = torch.empty(24, dtype=torch.uint8)
-    specs = [_tensor_spec("x", DataType.FP32, [16]), _ptr_spec("workspace", DataType.UINT8)]
-
-    @ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_uint32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64))
-    def resolve(blocks, stream, words):
-        # A request of 0 is the auto sentinel; the entry resolves it to the real core count.
-        return 28 if blocks == 0 else blocks
-
-    compiled = _compiled_simd(simd_library(resolve), make_launch_param(specs, name="test_dump_sync"),
-                              param_specs=specs)
-    entry = _build_launch_entry(compiled)
-    stream = SimpleNamespace(_as_parameter_=ctypes.c_void_p(7), device=_mock_device("npu:0"))
-
-    assert entry((x, workspace), _BLOCK_DIM, stream) == _BLOCK_DIM
-    prepare.assert_called_once_with(compiled)
-    sync.assert_called_once_with(compiled, 0, stream._as_parameter_, _BLOCK_DIM, (24,))
-    update.assert_not_called()
-
-    assert entry((x, workspace), 0, stream) == 28
-    assert sync.call_count == 2
-    update.assert_called_once_with(compiled, 0, stream._as_parameter_, 28, (24,))
-    discard.assert_not_called()
 
 
 @pytest.mark.parametrize("requested", [1 << 32, (1 << 32) + 1, 1 << 100])

@@ -15,6 +15,7 @@
 #include <sstream>
 #include <utility>
 
+#include "core/logging.h"
 #include "ir/function.h"
 #include "ir/kind_traits.h"
 #include "ir/scalar_expr.h"
@@ -85,6 +86,48 @@ KernelSignature::KernelSignature(const ir::Function& function) : name(function.n
             param.alignment = layout.align;
         }
     }
+    for (const auto index : function.GetAttr<std::vector<int64_t>>(ir::kOutputAttr)) {
+        if (index < 0 || static_cast<size_t>(index) >= params.size() || params[index].kind != KernelParamKind::TENSOR) {
+            PRO_RUNTIME_THROW(ir::RuntimeError, ExternalError::INVALID_TYPE)
+                << "output must refer to Tensor parameters";
+        }
+        outputIndices.push_back(static_cast<size_t>(index));
+    }
+}
+
+KernelDumpConfig::KernelDumpConfig(const std::shared_ptr<const KernelSignature>& kernelSignature,
+                                   const char* debugCommand)
+    : signature(kernelSignature)
+{
+    constexpr size_t MAX_DUMP_DIMS = 8;
+    const auto& params = kernelSignature->params;
+    // A null debugCmd disables the dump; it is the caller's choice, so it is not reported.
+    if (debugCommand == nullptr) {
+        return;
+    }
+    if (params.size() > MAX_PARAMS) {
+        IR_LOGW() << "Exception dump disabled for kernel " << kernelSignature->name << ": " << params.size()
+                  << " parameters exceed the dump limit of " << MAX_PARAMS;
+        return;
+    }
+    for (size_t i = 0; i < params.size(); ++i) {
+        const auto& param = params[i];
+        if (param.kind != KernelParamKind::SCALAR && GetDumpTypeCode(param.dtype) == 0) {
+            IR_LOGW() << "Exception dump disabled for kernel " << kernelSignature->name << ": dtype "
+                      << param.dtype.ToString() << " of parameter '" << param.name << "' has no dump encoding";
+            return;
+        }
+        if (param.shape.size() > MAX_DUMP_DIMS) {
+            IR_LOGW() << "Exception dump disabled for kernel " << kernelSignature->name << ": parameter '" << param.name
+                      << "' has " << param.shape.size() << " dims, exceeding the dump limit of " << MAX_DUMP_DIMS;
+            return;
+        }
+        if (param.kind == KernelParamKind::PTR || param.kind == KernelParamKind::TILING) {
+            bufferSizeIndices.push_back(i);
+        }
+    }
+    debugCmd = debugCommand;
+    dumpEnabled = true;
 }
 
 LaunchArgBuffer::LaunchArgBuffer(const KernelSignature& signature, size_t count)
@@ -100,7 +143,7 @@ LaunchArgBuffer::LaunchArgBuffer(const KernelSignature& signature, size_t count)
 }
 
 KernelLaunchEntry BindKernelLaunchEntry(const std::string& libPath,
-                                        const std::shared_ptr<const KernelSignature>& signature)
+                                        const std::shared_ptr<const KernelSignature>& signature, const char* debugCmd)
 {
     // RTLD_NODELETE keeps the library mapped for the process lifetime, so its profiling callbacks stay registered.
     void* handle = dlopen(libPath.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
@@ -117,6 +160,14 @@ KernelLaunchEntry BindKernelLaunchEntry(const std::string& libPath,
     KernelLaunchEntry entry;
     entry.signature = signature;
     entry.call = symbol;
+    entry.dumpConfig = std::make_shared<KernelDumpConfig>(signature, debugCmd);
+    if (!entry.dumpConfig->dumpEnabled) {
+        return entry;
+    }
+    if (runtime::RegisterExceptionDumpCallback() != 0) {
+        IR_LOGW() << "Exception dump registration failed for kernel " << signature->name;
+        entry.dumpConfig->dumpEnabled = false;
+    }
     return entry;
 }
 
@@ -247,11 +298,17 @@ void KernelSignature::PackLaunchArg(const RuntimeArg& arg, size_t index, uint64_
     args[index] = value;
 }
 
-int64_t KernelLaunchEntry::LaunchKernel(uint32_t blocks, void* stream, uint64_t* packedArgs) const
+int64_t KernelLaunchEntry::LaunchKernel(uint32_t blocks, void* stream, uint32_t deviceId, uint64_t* packedArgs,
+                                        std::vector<size_t> dumpSizes) const
 {
     using NoArgsEntry = int64_t (*)(uint32_t, void*);
     using PackedEntry = int64_t (*)(uint32_t, void*, uint64_t*);
-    return packedArgs ? reinterpret_cast<PackedEntry>(call)(blocks, stream, packedArgs) :
-                        reinterpret_cast<NoArgsEntry>(call)(blocks, stream);
+    const auto record = PrepareDump(dumpConfig, deviceId, stream, blocks, std::move(dumpSizes));
+    const auto result = packedArgs ? reinterpret_cast<PackedEntry>(call)(blocks, stream, packedArgs) :
+                                     reinterpret_cast<NoArgsEntry>(call)(blocks, stream);
+    if (record && result >= 0) {
+        record->RecordBlockDim(static_cast<uint32_t>(result));
+    }
+    return result;
 }
 } // namespace pypto::runtime

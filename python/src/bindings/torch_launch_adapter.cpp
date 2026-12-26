@@ -28,10 +28,10 @@ using npu::tile_fwk::ExternalError;
 using npu::tile_fwk::Distributed::WindowContext;
 
 TorchLaunchEntry BindTorchLaunchEntry(const std::string& libPath,
-                                      const std::shared_ptr<const KernelSignature>& signature)
+                                      const std::shared_ptr<const KernelSignature>& signature, const char* debugCmd)
 {
     TorchLaunchEntry entry;
-    entry.kernel = BindKernelLaunchEntry(libPath, signature);
+    entry.kernel = BindKernelLaunchEntry(libPath, signature, debugCmd);
     entry.tensorClass = py::module_::import("torch").attr("Tensor");
     const auto capsule = py::getattr(entry.tensorClass, "__dlpack_c_exchange_api__", py::none());
     if (PyCapsule_IsValid(capsule.ptr(), "dlpack_exchange_api")) {
@@ -253,6 +253,25 @@ void PrepareLaunchArgs(const py::tuple& args, const TorchLaunchEntry& reader, in
     }
 }
 
+std::vector<size_t> ReadDumpBufferSizes(const KernelDumpConfig& dump, const py::tuple& args)
+{
+    std::vector<size_t> sizes;
+    if (dump.bufferSizeIndices.empty() || !dump.dumpEnabled) {
+        return sizes;
+    }
+    sizes.reserve(dump.bufferSizeIndices.size());
+    for (const auto index : dump.bufferSizeIndices) {
+        const auto structBytes = dump.signature->params[index].structBytes;
+        if (!structBytes) {
+            const auto arg = args[index];
+            sizes.push_back(arg.is_none() ? 0 : arg.attr("nbytes").cast<size_t>());
+        } else {
+            sizes.push_back(structBytes);
+        }
+    }
+    return sizes;
+}
+
 } // namespace
 
 int64_t TorchLaunchEntry::operator()(const py::tuple& args, py::int_ blockDim, py::object stream, int deviceId) const
@@ -260,9 +279,11 @@ int64_t TorchLaunchEntry::operator()(const py::tuple& args, py::int_ blockDim, p
     const auto [blocks, rawStream] = ReadLaunchConfig(blockDim, std::move(stream));
     LaunchArgBuffer argBuffer(*kernel.signature, args.size());
     PrepareLaunchArgs(args, *this, deviceId, argBuffer);
+    auto dumpSizes = ReadDumpBufferSizes(*kernel.dumpConfig, args);
 
     py::gil_scoped_release release;
-    return kernel.LaunchKernel(blocks, rawStream, argBuffer.packedArgs);
+    return kernel.LaunchKernel(blocks, rawStream, static_cast<uint32_t>(deviceId), argBuffer.packedArgs,
+                               std::move(dumpSizes));
 }
 
 } // namespace pypto::runtime

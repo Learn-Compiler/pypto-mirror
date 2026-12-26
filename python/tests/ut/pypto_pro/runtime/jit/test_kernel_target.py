@@ -19,6 +19,7 @@ from pypto_pro.runtime import compile_config
 from pypto_pro.runtime.compile_config import PTO_DEBUG_ROOT, JitCompileConfig, KernelTarget, get_jit_compile_config
 from pypto_pro.runtime.platform import NpuArch, normalize_arch
 import pytest
+from test_common import make_launch_param
 
 jit = importlib.import_module("pypto_pro.runtime.jit")
 
@@ -495,164 +496,20 @@ def test_debug_command_reuses_compiled_target_without_resolving(monkeypatch, tmp
     assert "-I/toolkit/compiler/asc" in command
 
 
-# Tensor payloads carry the dump library's DT_* code (not aclDataType); HF8 and the FP4
-# pair are exactly the entries whose DT code differs from the aclDataType one.
-@pytest.mark.parametrize(
-    "dtype, dump_dtype, element_bits",
-    [(pl.DT_FP16, 2, 16), (pl.DT_HF8, 33, 8), (pl.DT_FP4E2M1, 39, 4), (pl.DT_FP4E1M2, 40, 4)],
-)
-def test_dump_schema_records_dynamic_slots_and_pointer_sizes(monkeypatch, tmp_path, dtype, dump_dtype, element_bits):
+def test_debug_cmd_distinguishes_disabled_from_empty_command(monkeypatch, tmp_path):
     dump = importlib.import_module("pypto_pro.runtime.exception_dump")
-    lib = MagicMock()
-    lib.pro_register_dump_schema.return_value = 0
-    monkeypatch.setattr(dump, "register_callback", lambda: True)
-    monkeypatch.setattr(dump, "_ensure_lib", lambda: lib)
-    monkeypatch.setattr(dump, "_build_debug_compile_cmd", lambda _compiled: "debug-cmd")
-    specs = [
-        jit.ParamSpec("input", jit.ParamKind.TENSOR, dtype, ["M", 16], pl.Input),
-        jit.ParamSpec("scale", jit.ParamKind.SCALAR, pl.DT_INT64, None),
-        jit.ParamSpec("workspace", jit.ParamKind.PTR, pl.DT_UINT8, None),
-        jit.ParamSpec("tiling", jit.ParamKind.TILING, None, None),
-    ]
     compiled = jit.CompiledKernel(
-        lib_path="/tmp/kernel.so", param_specs=specs, kernel_name="schema_kernel", build_dir=str(tmp_path)
+        lib_path="/tmp/kernel.so", launch_param=make_launch_param(), kernel_name="unavailable_kernel",
+        build_dir=str(tmp_path / "missing"),
     )
+    assert dump._build_debug_compile_cmd(compiled) is None
 
-    assert dump.prepare_dump_schema(compiled) == (2, 3)
-    call = lib.pro_register_dump_schema.call_args.args
-    assert call[0] == b"schema_kernel"
-    assert call[1] == 4
-    assert list(call[2]) == [
-        jit.ParamKind.TENSOR.value, jit.ParamKind.SCALAR.value, jit.ParamKind.PTR.value, jit.ParamKind.TILING.value
-    ]
-    assert list(call[4]) == [dump_dtype, 9, 4, 4]   # tensor: DT code; scalar: acl code
-    assert list(call[5]) == [element_bits, 64, 8, 8]
-    assert list(call[8]) == [2, 0, 0, 0]
-    assert list(call[10])[:2] == [len(specs), -1]
-    assert call[11] == b"debug-cmd"
-
-    lib.pro_set_dump_runtime_info.return_value = 0
-    dump.set_dump_runtime_info(compiled, 2, 0, 8, (64, 128))
-    runtime_call = lib.pro_set_dump_runtime_info.call_args.args
-    assert runtime_call[:5] == (b"schema_kernel", 2, 0, 8, 2)
-    assert list(runtime_call[5]) == [64, 128]
-
-
-@pytest.mark.parametrize("shape", [[0], [-1], [1] * 9])
-def test_dump_schema_rejects_invalid_tensor_shape(monkeypatch, tmp_path, shape):
-    dump = importlib.import_module("pypto_pro.runtime.exception_dump")
-    lib = MagicMock()
-    monkeypatch.setattr(dump, "register_callback", lambda: True)
-    monkeypatch.setattr(dump, "_ensure_lib", lambda: lib)
-    compiled = jit.CompiledKernel(
-        lib_path="/tmp/kernel.so",
-        param_specs=[jit.ParamSpec("input", jit.ParamKind.TENSOR, pl.DT_FP16, shape)],
-        kernel_name="invalid_shape_kernel",
-        build_dir=str(tmp_path),
-    )
-
-    assert dump.prepare_dump_schema(compiled) is None
-    lib.pro_register_dump_schema.assert_not_called()
-
-
-def test_dump_schema_rejects_unmappable_dtype(monkeypatch, tmp_path):
-    dump = importlib.import_module("pypto_pro.runtime.exception_dump")
-    lib = MagicMock()
-    monkeypatch.setattr(dump, "register_callback", lambda: True)
-    monkeypatch.setattr(dump, "_ensure_lib", lambda: lib)
-    monkeypatch.setattr(dump, "_unsupported_dump_dtype_reported", set())
-    compiled = jit.CompiledKernel(
-        lib_path="/tmp/kernel.so",
-        # UINT4 has no DT_* code, so a tensor of this dtype cannot be dumped.
-        param_specs=[jit.ParamSpec("input", jit.ParamKind.TENSOR, pl.DT_UINT4, [16])],
-        kernel_name="unmappable_dtype_kernel",
-        build_dir=str(tmp_path),
-    )
-
-    assert dump.prepare_dump_schema(compiled) is None
-    lib.pro_register_dump_schema.assert_not_called()
-
-
-def test_dump_schema_unavailable_or_native_registration_fails(monkeypatch, tmp_path):
-    dump = importlib.import_module("pypto_pro.runtime.exception_dump")
-    lib = MagicMock()
-    monkeypatch.setattr(dump, "_active_dump_schemas", {})
-    monkeypatch.setattr(dump, "_ensure_lib", lambda: lib)
-    monkeypatch.setattr(dump, "_build_debug_compile_cmd", lambda _compiled: "")
-    compiled = jit.CompiledKernel(
-        lib_path="/tmp/kernel.so", param_specs=[], kernel_name="unavailable_kernel", build_dir=str(tmp_path)
-    )
-
-    compiled.build_dir = str(tmp_path / "missing")
-    assert dump.prepare_dump_schema(compiled) is None
     compiled.build_dir = str(tmp_path)
-    monkeypatch.setattr(dump, "register_callback", lambda: False)
-    assert dump.prepare_dump_schema(compiled) is None
-    monkeypatch.setattr(dump, "register_callback", lambda: True)
-    lib.pro_register_dump_schema.return_value = 1
-    assert dump.prepare_dump_schema(compiled) is None
-    assert "unavailable_kernel" not in dump._active_dump_schemas
-
-
-def test_dump_schema_switches_between_same_named_compiled_kernels(monkeypatch, tmp_path):
-    dump = importlib.import_module("pypto_pro.runtime.exception_dump")
-    lib = MagicMock()
-    lib.pro_register_dump_schema.return_value = 0
-    lib.pro_set_dump_runtime_info.return_value = 0
-    monkeypatch.setattr(dump, "_active_dump_schemas", {})
-    monkeypatch.setattr(dump, "register_callback", lambda: True)
-    monkeypatch.setattr(dump, "_ensure_lib", lambda: lib)
-    monkeypatch.setattr(dump, "_build_debug_compile_cmd", lambda _compiled: "debug-cmd")
-    first = jit.CompiledKernel(
-        lib_path="/tmp/first.so", param_specs=[jit.ParamSpec("input", jit.ParamKind.TENSOR, pl.DT_FP16, [16])],
-        kernel_name="shared_kernel", build_dir=str(tmp_path),
-    )
-    second = jit.CompiledKernel(
-        lib_path="/tmp/second.so", param_specs=[jit.ParamSpec("input", jit.ParamKind.TENSOR, pl.DT_FP16, [32])],
-        kernel_name="shared_kernel", build_dir=str(tmp_path),
-    )
-
-    assert dump.prepare_dump_schema(first) == ()
-    dump.sync_dump_runtime_info(first, 0, 0, 8, ())
-    assert dump.prepare_dump_schema(second) == ()
-    dump.sync_dump_runtime_info(second, 0, 0, 16, ())
-    dump.sync_dump_runtime_info(first, 0, 0, 8, ())
-    dump.sync_dump_runtime_info(first, 0, 0, 8, ())
-
-    assert lib.pro_register_dump_schema.call_count == 3
-    assert [list(call.args[9])[0] for call in lib.pro_register_dump_schema.call_args_list] == [16, 32, 16]
-    assert [call.args[3] for call in lib.pro_set_dump_runtime_info.call_args_list] == [8, 16, 8]
-
-
-@pytest.mark.parametrize("failure", ["registration", "runtime_update"])
-def test_dump_schema_failure_discards_stale_variant(monkeypatch, tmp_path, failure):
-    dump = importlib.import_module("pypto_pro.runtime.exception_dump")
-    lib = MagicMock()
-    lib.pro_register_dump_schema.return_value = 0
-    lib.pro_set_dump_runtime_info.return_value = 0
-    lib.pro_unregister_dump_schema.return_value = 0
-    monkeypatch.setattr(dump, "_active_dump_schemas", {})
-    monkeypatch.setattr(dump, "register_callback", lambda: True)
-    monkeypatch.setattr(dump, "_ensure_lib", lambda: lib)
-    monkeypatch.setattr(dump, "_build_debug_compile_cmd", lambda _compiled: "debug-cmd")
-    first = jit.CompiledKernel(
-        lib_path="/tmp/first.so", param_specs=[], kernel_name="shared_kernel", build_dir=str(tmp_path)
-    )
-    second = jit.CompiledKernel(
-        lib_path="/tmp/second.so", param_specs=[], kernel_name="shared_kernel", build_dir=str(tmp_path)
-    )
-    assert dump.prepare_dump_schema(first) == ()
-
-    if failure == "registration":
-        lib.pro_register_dump_schema.return_value = 1
-    else:
-        lib.pro_set_dump_runtime_info.return_value = 1
-    assert dump.sync_dump_runtime_info(second, 0, 0, 8, ()) is False
-
-    lib.pro_unregister_dump_schema.assert_called_once_with(b"shared_kernel")
-    assert "shared_kernel" not in dump._active_dump_schemas
-
-
+    assert dump._build_debug_compile_cmd(compiled) == ""
+    (tmp_path / "call_kernel.cpp").touch()
+    monkeypatch.setenv("ASCEND_HOME_PATH", "/toolkit")
+    monkeypatch.setattr(dump.shutil, "which", MagicMock(side_effect=RuntimeError("debug setup failed")))
+    assert dump._build_debug_compile_cmd(compiled) is None
 def test_l5101_llvm_args_drop_unsupported_stack_options():
     """dav-l510 rejects -cce-aicore-stack-size, and the function-level size cannot exceed it."""
     config = get_jit_compile_config()

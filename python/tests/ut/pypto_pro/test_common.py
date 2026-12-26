@@ -49,11 +49,14 @@ def make_launch_param(specs=(), *, name="kernel"):
     ir = jit.ir
     span = ir.Span.unknown()
     params = []
-    for spec in specs:
+    output_indices = []
+    for index, spec in enumerate(specs):
         if spec.kind == jit.ParamKind.TENSOR:
             # The parser marks every dynamic axis as -1; the launch entry assigns one ABI slot per axis.
             shape = [ir.ConstInt(-1 if isinstance(dim, str) else dim, jit.DataType.INT64, span) for dim in spec.shape]
             ty = ir.TensorType(shape, spec.dtype)
+            if spec.direction is jit.TensorDirection.OUTPUT:
+                output_indices.append(index)
         elif spec.kind == jit.ParamKind.PTR:
             ty = ir.PtrType(spec.dtype)
         elif spec.kind == jit.ParamKind.SCALAR:
@@ -65,7 +68,8 @@ def make_launch_param(specs=(), *, name="kernel"):
         else:
             raise AssertionError(spec.kind)
         params.append(ir.Var(spec.name, ty, span))
-    func = ir.Function(name, params, [], ir.ReturnStmt([], span), span, ir.FunctionType.Opaque, True, {})
+    attrs = {"output": output_indices} if output_indices else {}
+    func = ir.Function(name, params, [], ir.ReturnStmt([], span), span, ir.FunctionType.Opaque, True, attrs)
     return jit._KernelSignature(func)
 
 

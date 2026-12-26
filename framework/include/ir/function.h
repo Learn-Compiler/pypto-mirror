@@ -31,6 +31,8 @@ namespace ir {
 
 inline constexpr char kLocalAttr[] = "local";
 
+inline constexpr char kOutputAttr[] = "output";
+
 inline constexpr char kMaxThreadsAttr[] = "max_threads";
 
 /**

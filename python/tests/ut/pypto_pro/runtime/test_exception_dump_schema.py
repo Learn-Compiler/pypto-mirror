@@ -1,173 +1,111 @@
-"""Exception dump schema: dtype encoding, kind-dependent codes, and launch-state keys.
+"""Exception dump schema: tensor DT_* codes, scalar JSON values and replay metadata."""
 
-These checks pin the contract between the Python schema builder and the two C++
-consumers of ``dataType``: ``AppendScalarJson`` (switches on aclDataType) and
-libascend_dump (reads its own DT_* codes). They also cover the per-launch state
-keying that keeps concurrent launches of one kernel from overwriting each other.
-"""
-
+import ctypes
 import importlib
-import logging
+import json
 from pathlib import Path
 import sys
-import types
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+import torch
 
 _REPRO_SCRIPTS = Path(__file__).resolve().parents[5] / "tools" / "scripts"
 sys.path.insert(0, str(_REPRO_SCRIPTS))
 
 import debug_aicore_error_pro_repro as repro  # noqa: E402
 from pypto_pro.ir import DataType  # noqa: E402
+from pypto_pro.language.typing.direction import TensorDirection  # noqa: E402
 from pypto_pro.runtime import exception_dump as dump  # noqa: E402
-from pypto_pro.runtime.jit import ParamKind  # noqa: E402
-
-# Dump DT_* codes, confirmed by on-board dumps (every entry below was observed).
-ON_BOARD_DT_CODES = {
-    "fp32": 1, "fp16": 2, "int8": 3, "uint8": 4,
-    "uint16": 6, "int64": 8, "uint32": 9, "bfloat16": 27,
-    "fp8e5m2": 34, "fp8e4m3fn": 35, "fp8e8m0": 36,
-    "fp4e1m2": 40, "hf4": 41,
-}
+from pypto_pro.runtime.jit import CompiledKernel, ParamKind, ParamSpec, _build_launch_entry  # noqa: E402
+from test_common import make_launch_param  # noqa: E402
 
 
-@pytest.mark.parametrize("dtype_name,code", sorted(ON_BOARD_DT_CODES.items(), key=lambda kv: kv[1]))
-def test_dump_dtype_codes_match_on_board_observations(dtype_name, code):
-    assert dump._PL_DTYPE_TO_DUMP_DTYPE[dtype_name] == code
+def _report_npu_tensors(monkeypatch):
+    """UT has no NPU: route tensors through the attribute path and report NPU 0 for every device."""
+    monkeypatch.setattr(torch.Tensor, "__dlpack_c_exchange_api__", None, raising=False)
+    monkeypatch.setattr(torch.Tensor, "device", property(lambda _tensor: SimpleNamespace(type="npu", index=0)))
 
 
-def test_dump_codes_differ_from_acl_codes():
-    """The whole defect was passing aclDataType where DT_* was expected."""
-    assert dump._PL_DTYPE_TO_ACL_DTYPE[str(DataType.HF8)] == 34
-    assert dump._PL_DTYPE_TO_DUMP_DTYPE[str(DataType.HF8)] == 33
-    assert dump._PL_DTYPE_TO_ACL_DTYPE[str(DataType.FP16)] == 1
-    assert dump._PL_DTYPE_TO_DUMP_DTYPE[str(DataType.FP16)] == 2
-
-
-def test_hf4_scale_uses_dedicated_dump_and_acl_codes():
-    # HF4 scale is a 4-byte word: ACL code 3 (INT32-sized scalar) and DT_HIFLOAT4_SCALE=42
-    # for tensor dumps. It must not reuse UINT8(4)/INT32(7) dump codes.
-    assert dump._PL_DTYPE_TO_ACL_DTYPE[str(DataType.HF4_SCALE)] == 3
-    assert dump._PL_DTYPE_TO_DUMP_DTYPE[str(DataType.HF4_SCALE)] == 42
-
-
-def test_dump_codes_are_unique_and_cover_every_acl_entry():
-    codes = list(dump._PL_DTYPE_TO_DUMP_DTYPE.values())
-    assert len(codes) == len(set(codes)), "two dtypes must not share one dump code"
-    assert set(dump._PL_DTYPE_TO_ACL_DTYPE) <= set(dump._PL_DTYPE_TO_DUMP_DTYPE)
-    assert str(DataType.FP64) in dump._PL_DTYPE_TO_DUMP_DTYPE
-    assert str(DataType.INT4) in dump._PL_DTYPE_TO_DUMP_DTYPE
-
-
-def _spec(name, kind, dtype, direction=None, shape=None):
-    spec = MagicMock()
-    spec.name = name
-    spec.kind = kind
-    spec.dtype = dtype
-    spec.shape = shape or []
-    spec.direction = direction
-    return spec
-
-
-def _compiled(specs, tmp_path, build_dir=None):
-    compiled = MagicMock()
-    compiled.kernel_name = "k"
-    compiled.build_dir = str(build_dir or tmp_path)
-    compiled.param_specs = specs
-    compiled.debug_cmd = ""
-    compiled.needs_print_debug = False
-    compiled.target = "vec"
-    compiled.lib_path = None
-    compiled.sk_cap = 0
-    return compiled
-
-
-def _capture_registration(monkeypatch, supported=True):
-    calls = {}
-
-    class Lib:
-        def pro_register_dump_schema(self, *args):
-            calls["args"] = args
-            return 0
-
-    lib = Lib()
-    monkeypatch.setattr(dump, "_ensure_lib", lambda: lib)
-    monkeypatch.setattr(dump, "register_callback", lambda: True)
-    monkeypatch.setattr(dump, "_active_dump_schemas", {})
-    return calls
-
-
-def test_scalar_keeps_acl_code_while_tensor_uses_dump_code(monkeypatch, tmp_path):
-    """Scalars are serialised by an aclDataType switch; tensors go to libascend_dump."""
+def test_simd_dump_uses_ir_name_and_dynamic_slots(monkeypatch, tmp_path, simd_library):
+    lib = ctypes.CDLL(None)  # pypto._loader loads libtile_fwk_interface with RTLD_GLOBAL.
+    callback = getattr(lib, "pro_test_exception_dump_callback_with_runtime_info", None)
+    if callback is None:
+        pytest.skip("Requires the ENABLE_TESTS dump callback")
+    monkeypatch.setenv("ASCEND_WORK_PATH", str(tmp_path))
+    _report_npu_tensors(monkeypatch)
     specs = [
-        _spec("a", ParamKind.TENSOR, DataType.FP16, direction=types.SimpleNamespace(value=0), shape=[4, 4]),
-        _spec("s", ParamKind.SCALAR, DataType.FP32),
+        ParamSpec("x", ParamKind.TENSOR, DataType.FP32, ["M", 128]),
+        ParamSpec("scale", ParamKind.SCALAR, DataType.FP32, None),
+        ParamSpec("delta", ParamKind.SCALAR, DataType.INT8, None),
+        ParamSpec("limit", ParamKind.SCALAR, DataType.UINT64, None),
+        ParamSpec("flag", ParamKind.SCALAR, DataType.BOOL, None),
+        ParamSpec("out", ParamKind.TENSOR, DataType.FP32, ["M", "N"], TensorDirection.OUTPUT),
     ]
-    calls = _capture_registration(monkeypatch)
-    compiled = _compiled(specs, tmp_path)
-    dump.prepare_dump_schema(compiled)
-    data_types = list(calls["args"][4])
-    assert data_types == [dump._PL_DTYPE_TO_DUMP_DTYPE[str(DataType.FP16)],
-                          dump._PL_DTYPE_TO_ACL_DTYPE[str(DataType.FP32)]]
+    # x contributes one dynamic axis and out two; each axis owns one packet tail slot.
+    packet = (ctypes.c_uint64 * (len(specs) + 3))()
+
+    @ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_uint32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64))
+    def record(blocks, stream, words):
+        packet[:] = words[:len(packet)]
+        return 7
+
+    name = "dynamic_dump_slots"
+    params = make_launch_param(specs, name=name)
+    compiled = CompiledKernel(simd_library(record), params, build_dir=str(tmp_path))
+    compiled.debug_cmd = dump._build_debug_compile_cmd(compiled)
+    entry = _build_launch_entry(compiled)
+    x, out = torch.empty(3, 128), torch.empty(3, 5)
+    max_uint64 = (1 << 64) - 1
+    stream = SimpleNamespace(device=torch.device("cpu:0"), _as_parameter_=None)
+    assert entry((x, 2.0, -2, max_uint64, True, out), 0, stream) == 7
+    assert list(packet) == [x.data_ptr(), 0x40000000, max_uint64 - 1, max_uint64, 1, out.data_ptr(), 3, 3, 5]
+    # The asynchronous callback must retain its launch parameters after the entry is gone.
+    del entry, compiled, params
+    assert callback(name.encode(), packet, ctypes.sizeof(packet), None, 0, 0,
+                    None, None, None, None, 0, None, None, 1, None) == 0
+    path = tmp_path / "extra-info/data-dump/0" / f"{name}_launch_args.json"
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    assert sorted(meta) == ["abi", "block_dim", "kernel_name"] and meta["block_dim"] == 7
+    src, scale, delta, limit, flag, dst = meta["abi"]
+    assert (src["shape"], src["size"], src["direction"]) == ([3, 128], 1536, "input")
+    assert src["dynamic_slots"] == [6, -1]
+    assert (scale["value"], delta["value"], limit["value"]) == (2.0, -2, max_uint64)
+    assert flag["value"] is True
+    assert (dst["shape"], dst["size"], dst["direction"]) == ([3, 5], 60, "output")
+    assert dst["dynamic_slots"] == [6, 7]
 
 
-def test_dynamic_slots_follow_tensor_and_axis_order(monkeypatch, tmp_path):
-    specs = [
-        _spec("a", ParamKind.TENSOR, DataType.FP16, shape=[32, "M"]),
-        _spec("b", ParamKind.TENSOR, DataType.FP16, shape=["N", "K"]),
-    ]
-    calls = _capture_registration(monkeypatch)
-    dump.prepare_dump_schema(_compiled(specs, tmp_path))
-    slots = calls["args"][10]
-    assert slots[:2] == [-1, 2]
-    assert slots[dump._MAX_DIMS:dump._MAX_DIMS + 2] == [3, 4]
+@pytest.mark.parametrize("dtype,shape", [
+    (DataType.FP16, [1] * 9), (DataType.UINT4, [16]),
+])
+def test_invalid_dump_metadata_does_not_block_launch(monkeypatch, tmp_path, simd_library, dtype, shape):
+    _report_npu_tensors(monkeypatch)
+    specs = [ParamSpec("workspace", ParamKind.PTR, DataType.UINT8, None),
+             ParamSpec("x", ParamKind.TENSOR, dtype, shape)]
+    ptr = torch.empty(8, dtype=torch.uint8)
+    reads = []
+    monkeypatch.setattr(torch.Tensor, "nbytes", property(lambda t: reads.append(t) or 8))
 
+    @ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_uint32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64))
+    def record(blocks, stream, words):
+        return blocks
 
-def test_unsupported_dtype_disables_once_with_warning(monkeypatch, tmp_path, caplog):
-    specs = [_spec("a", ParamKind.TENSOR, DataType.UINT4, direction=types.SimpleNamespace(value=0), shape=[4])]
-    _capture_registration(monkeypatch)
-    compiled = _compiled(specs, tmp_path)
-    monkeypatch.setattr(dump, "_unsupported_dump_dtype_reported", set())
-    with caplog.at_level(logging.WARNING):
-        assert dump.prepare_dump_schema(compiled) is None
-        assert dump.prepare_dump_schema(compiled) is None
-    warnings = [r for r in caplog.records if "no dump encoding" in r.getMessage()]
-    assert len(warnings) == 1, "the same unsupported dtype must be reported once per kernel"
-
-
-def test_sync_writes_state_for_each_stream(monkeypatch):
-    """Two streams with identical (block_dim, sizes) must both reach the FFI layer."""
-    compiled = MagicMock()
-    compiled.kernel_name = "k"
-    monkeypatch.setattr(dump, "_active_dump_schemas", {"k": (compiled, None)})
-    monkeypatch.setattr(dump, "_launch_state_cache", {})
-    written = []
-
-    def fake_set(compiled_, device_id, stream_handle, block_dim, sizes):
-        written.append((device_id, stream_handle, block_dim, sizes))
-
-    monkeypatch.setattr(dump, "set_dump_runtime_info", fake_set)
-    monkeypatch.setattr(dump, "_stream_key", lambda h: h)
-    assert dump.sync_dump_runtime_info(compiled, 0, 11, 4, (8192,))
-    assert dump.sync_dump_runtime_info(compiled, 0, 22, 4, (8192,))
-    assert dump.sync_dump_runtime_info(compiled, 0, 22, 4, (8192,))
-    assert written == [(0, 11, 4, (8192,)), (0, 22, 4, (8192,))]
-
-
-def test_discard_drops_launch_state_cache(monkeypatch):
-    compiled = MagicMock()
-    compiled.kernel_name = "k"
-    monkeypatch.setattr(dump, "_launch_state_cache", {("k", 0, 1): (4, ()), ("other", 0, 1): (1, ())})
-    monkeypatch.setattr(dump, "_active_dump_schemas", {})
-    dump.discard_dump_schema(compiled)
-    assert dump._launch_state_cache == {("other", 0, 1): (1, ())}
+    params = make_launch_param(specs, name="invalid_dump")
+    compiled = CompiledKernel(simd_library(record), params,
+                              kernel_name="invalid_dump", build_dir=str(tmp_path))
+    compiled.debug_cmd = dump._build_debug_compile_cmd(compiled)
+    entry = _build_launch_entry(compiled)
+    stream = SimpleNamespace(device=torch.device("cpu:0"), _as_parameter_=None)
+    for blocks in (1, 2):
+        assert entry((ptr, None), blocks, stream) == blocks
+    assert not reads  # Discard the entire schema, including any earlier Ptr size indices.
 
 
 def test_debug_command_carries_directory_placeholder(monkeypatch, tmp_path):
-    compiled = _compiled([], tmp_path)
-    compiled.kernel_name = "k"
-    compiled.build_dir = str(tmp_path)
+    compiled = CompiledKernel(lib_path="", kernel_name="k", launch_param=make_launch_param(),
+                              build_dir=str(tmp_path), target=MagicMock())
     (tmp_path / "call_kernel.cpp").write_text("int x;")
     monkeypatch.setenv("ASCEND_HOME_PATH", "/opt/ascend")
     monkeypatch.setenv("ASCEND_TOOLKIT_HOME", "/opt/ascend")
@@ -250,16 +188,3 @@ def test_tool_rejects_inconsistent_dynamic_slots():
     tensors = [repro.TensorInfo(0x1000, 32, "float16", (2, 8), "input", 0)]
     with pytest.raises(ValueError, match="dynamic_slots do not match"):
         repro._bind_launch_arguments(arg_names, arg_ctypes, tensors, meta)
-
-
-def test_reregistering_a_kernel_variant_drops_stale_launch_state_cache(monkeypatch, tmp_path):
-    """The native side drops launch states when a same-name schema is re-registered;
-    the Python dedup cache must follow, or the next sync skips the write silently."""
-    from pypto_pro.runtime.jit import ParamKind
-    specs = [_spec("a", ParamKind.TENSOR, DataType.FP16, direction=types.SimpleNamespace(value=0), shape=[4, 4])]
-    _capture_registration(monkeypatch)
-    monkeypatch.setattr(dump, "_unsupported_dump_dtype_reported", set())
-    compiled = _compiled(specs, tmp_path)
-    monkeypatch.setattr(dump, "_launch_state_cache", {("k", 0, 7): (8, ())})
-    assert dump.prepare_dump_schema(compiled) is not None
-    assert dump._launch_state_cache == {}, "stale per-launch cache entries must not survive re-registration"

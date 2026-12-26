@@ -827,14 +827,14 @@ bool IRTextParser::SetFunctionAttrDict(const FunctionPtr& func, const std::map<s
                 }
                 f->funcType_ = *funcType;
             }
-        } else if (key == kLocalAttr) {
+        } else if (key == kLocalAttr || key == kOutputAttr) {
             if (!IsIntListAttr(value)) {
-                Error("local must be an integer list");
+                Error(key + " must be an integer list");
                 return false;
             }
             std::vector<int64_t> indices;
             SetValue(indices, value);
-            f->attrs_.emplace_back(kLocalAttr, std::move(indices));
+            f->attrs_.emplace_back(key, std::move(indices));
         } else if (key == IR_KW_ENTRY) {
             f->entry_ = AnyCast<bool>(value);
         }

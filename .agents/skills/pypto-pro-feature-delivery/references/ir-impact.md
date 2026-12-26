@@ -42,7 +42,7 @@ IR 缺陷共性是**「写侧改了，读侧没跟上」**。按数据流五段�
 | Backend op | `backend/backend_cce*.cpp`（含 `backend_cce_ops.cpp`、`backend_cce_block_out_ops.cpp`） | `REGISTER_BACKEND_OP` 完整；原生 Tile 经 `cce::GetOperandAsCode` 解包（禁手拼 `.data()`/`.tile`）；pipe 按真实指令标 |
 | 类型/标量降级 | `codegen/cce/{scalar_lowering,type_converter}.cpp` | 新 dtype/结构体/标量正确降级到目标 arch C++ 类型 |
 | `auto-pipeline` | `runtime/pipeline/{_analyzer,_sync_graph}.py` | 解析前 AST 重写能否识别新访存与 buffer |
-| `exception_dump` | `runtime/exception_dump.py`、`backend/call_back/exception_dump_callback.cpp` | `_PL_DTYPE_TO_DUMP_DTYPE`（Tensor/Ptr/Tiling）与 `_PL_DTYPE_TO_ACL_DTYPE`（Scalar）、`(kernel, device, stream)` 状态隔离、真实 `block_dim`；`AdxTensorInfo.format = ADX_FORMAT_ND` 写 ADX 数据头，`_launch_args.json` 记 `direction`/`dynamic_slots`（`PR !8098`） |
+| `exception_dump` | `runtime/exception_dump.py`（仅生成调试编译命令）、`include/pypto_pro/runtime/exception_dump.h`、`runtime/{kernel_launch,exception_dump_callback}.cpp` | dump schema 由原生 `KernelSignature` 在绑定 kernel 时构建（`KernelDumpConfig`），dtype 到 dump 编码的映射见 `GetDumpTypeCode`、`(kernel, device, stream)` 状态隔离、真实 `block_dim`；`AdxTensorInfo.format = ADX_FORMAT_ND` 写 ADX 数据头，`_launch_args.json` 记 `direction`/`dynamic_slots`（`PR !8098`） |
 
 ## 四、序列化、结构身份与局部指针
 

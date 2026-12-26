@@ -30,5 +30,5 @@ struct TorchLaunchEntry {
 };
 
 TorchLaunchEntry BindTorchLaunchEntry(const std::string& libPath,
-                                      const std::shared_ptr<const KernelSignature>& signature);
+                                      const std::shared_ptr<const KernelSignature>& signature, const char* debugCmd);
 } // namespace pypto::runtime

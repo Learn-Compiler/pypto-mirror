@@ -26,18 +26,22 @@
 #include <string>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <tuple>
 #include <unordered_map>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #include "core/logging.h"
 #include "pypto_pro/backend/common/cann_runtime.h"
+#include "pypto_pro/runtime/kernel_launch.h"
 
 using pypto::backend::KernelParamKind;
+using pypto::ir::DataType;
+using pypto::runtime::ExceptionDumpLaunchState;
+using pypto::runtime::KernelDumpConfig;
+using pypto::runtime::KernelSignature;
 static constexpr int32_t MAX_KERNEL_BUF_LEN = 1024;
 static constexpr int32_t MAX_TENSOR_NUM = 128;
-static constexpr int32_t MAX_SCHEMA_DIMS = 8;
 static constexpr uint32_t MAX_RUNTIME_ARGS_SIZE = 1024U * 1024U;
 
 struct ExceptionLaunchInfo {
@@ -93,7 +97,7 @@ static const AclExceptionApi& GetAclExceptionApi()
     return api;
 }
 
-static bool GetKernelExceptionArgs(const void* exceptionInfo, ExceptionLaunchInfo& info)
+static bool GetKernelExceptionArgs(const void* exceptionInfo, ExceptionLaunchInfo& launchInfo)
 {
     const auto& api = GetAclExceptionApi();
     if (exceptionInfo == nullptr || api.getArgs == nullptr || api.getFuncHandle == nullptr ||
@@ -102,12 +106,12 @@ static bool GetKernelExceptionArgs(const void* exceptionInfo, ExceptionLaunchInf
     }
     void* funcHandle = nullptr;
     char kernelName[MAX_KERNEL_BUF_LEN] = {};
-    if (api.getArgs(exceptionInfo, &info.argAddr, &info.argsize) != 0 ||
+    if (api.getArgs(exceptionInfo, &launchInfo.argAddr, &launchInfo.argsize) != 0 ||
         api.getFuncHandle(exceptionInfo, &funcHandle) != 0 || funcHandle == nullptr ||
         api.getFunctionName(funcHandle, MAX_KERNEL_BUF_LEN - 1U, kernelName) != 0 || kernelName[0] == '\0') {
         return false;
     }
-    info.kernelName = kernelName;
+    launchInfo.kernelName = kernelName;
     return true;
 }
 
@@ -144,29 +148,19 @@ struct AdxExceptionDumpInfo {
     AdxTensorInfo tensorInfo[MAX_TENSOR_NUM];
 };
 
-struct DumpParamSchema {
-    std::string name;
-    std::string dtypeName;
-    KernelParamKind kind;
-    AdxTensorType tensorType;
-    int32_t dataType;
-    int32_t elementBits;
-    uint32_t argSlot;
-    std::vector<int64_t> shape;
-    std::vector<int32_t> dynamicSlots;
-};
+using LaunchStreamKey = std::pair<uint32_t, uintptr_t>;
+struct KernelDumpState {
+    std::shared_ptr<const KernelDumpConfig> dumpConfig;
+    // The launch path looks up the handle; only the exception callback receives a stream ID.
+    std::map<LaunchStreamKey, std::shared_ptr<ExceptionDumpLaunchState>> launchStates;
 
-// Per-launch values. They live outside DumpKernelSchema because a kernel name is
-// shared by every stream and device that launches it; keeping them in the shared
-// schema made a concurrent launch overwrite the block dim recorded for a fault.
-struct DumpLaunchState {
-    uint32_t blockDim = 0U;
-    std::vector<size_t> ptrSizes;
-};
+    auto FindByStreamId(uint32_t deviceId, int32_t streamId) const
+    {
+        return std::find_if(launchStates.begin(), launchStates.end(), [=](const auto& item) {
+            return item.first.first == deviceId && item.second->streamId == streamId;
+        });
+    }
 
-struct DumpKernelSchema {
-    std::vector<DumpParamSchema> params;
-    std::string debugCmd;
     // Devices whose dump directory already received the one-time debug rebuild.
     // A vector is enough: it holds at most one entry per NPU on the host, and it is
     // only ever searched, never iterated or ordered.
@@ -177,12 +171,9 @@ using AdumpExceptionDumpCallback = int32_t (*)(void*, AdxExceptionDumpInfo*, uin
                                                AdxExceptionDumpMode*);
 using AdumpRegExceptionDumpCallBack = int32_t (*)(AdumpExceptionDumpCallback);
 
-static bool g_registered = false;
 static void* g_adumpHandle = nullptr;
 static AdumpRegExceptionDumpCallBack g_regFunc = nullptr;
-static std::unordered_map<std::string, DumpKernelSchema> g_dumpSchemas;
-// Keyed by (kernel name, device id, stream id): stream ids are per-device.
-static std::map<std::tuple<std::string, uint32_t, int32_t>, DumpLaunchState> g_launchStates;
+static std::unordered_map<std::string, KernelDumpState> g_dumpSchemas;
 static std::mutex g_dumpSchemasMutex;
 // aclFormat::ACL_FORMAT_ND. Tensor arguments are contiguous ND storage and
 // pointer/tiling payloads are raw byte buffers, so ND is the only honest label;
@@ -326,16 +317,20 @@ static std::string ReplaceAll(std::string text, const std::string& from, const s
     return text;
 }
 
-static bool ResolveSchemaTensor(const DumpParamSchema& param, const uint64_t* args, uint32_t argSlots,
-                                const DumpLaunchState& state, size_t ptrOrdinal, AdxTensorInfo& info)
+static bool ResolveSchemaTensor(const KernelSignature& signature, size_t paramIndex, const uint64_t* argWords,
+                                uint32_t argSlotCount, const ExceptionDumpLaunchState& launchState, size_t pointerIndex,
+                                AdxTensorInfo& tensorInfo)
 {
+    const auto& param = signature.params[paramIndex];
     if (param.kind == KernelParamKind::WINDOW) {
         return false; // The descriptor size and contents are owned by distributed runtime.
     }
-    if (param.argSlot >= argSlots || param.shape.size() != param.dynamicSlots.size()) {
+    if (paramIndex >= argSlotCount) {
         return false;
     }
-    const uint64_t address = args[param.argSlot];
+    const auto dtype = param.dtype;
+    const auto code = pypto::runtime::GetDumpTypeCode(dtype);
+    const uint64_t address = argWords[paramIndex];
     if (address == 0U) {
         return false;
     }
@@ -343,18 +338,20 @@ static bool ResolveSchemaTensor(const DumpParamSchema& param, const uint64_t* ar
     std::vector<int64_t> shape;
     // Pointer-like payloads have no shape to recompute from, so their size is the
     // allocation recorded for this specific launch, not a value shared across streams.
-    uint64_t tensorBytes = ptrOrdinal < state.ptrSizes.size() ? static_cast<uint64_t>(state.ptrSizes[ptrOrdinal]) : 0U;
+    uint64_t tensorBytes = pointerIndex < launchState.bufferSizes.size() ?
+                               static_cast<uint64_t>(launchState.bufferSizes[pointerIndex]) :
+                               0U;
     if (param.kind == KernelParamKind::TENSOR) {
         uint64_t numel = 1U;
         shape.reserve(param.shape.size());
         for (size_t i = 0; i < param.shape.size(); ++i) {
             int64_t extent = param.shape[i];
-            const int32_t dynamicSlot = param.dynamicSlots[i];
-            if (dynamicSlot >= 0) {
-                if (static_cast<uint32_t>(dynamicSlot) >= argSlots) {
+            if (extent < 0) {
+                const auto slot = signature.params.size() + static_cast<size_t>(-(extent + 1));
+                if (slot >= argSlotCount) {
                     return false;
                 }
-                extent = static_cast<int64_t>(args[dynamicSlot]);
+                extent = static_cast<int64_t>(argWords[slot]);
             }
             if (extent <= 0 || numel > std::numeric_limits<uint64_t>::max() / static_cast<uint64_t>(extent)) {
                 return false;
@@ -363,7 +360,7 @@ static bool ResolveSchemaTensor(const DumpParamSchema& param, const uint64_t* ar
             shape.push_back(extent);
         }
 
-        const uint64_t elementBits = static_cast<uint64_t>(param.elementBits);
+        const uint64_t elementBits = dtype.GetBit();
         if (elementBits == 0U || numel > (std::numeric_limits<uint64_t>::max() - 7U) / elementBits) {
             return false;
         }
@@ -376,55 +373,45 @@ static bool ResolveSchemaTensor(const DumpParamSchema& param, const uint64_t* ar
         return false;
     }
 
-    info.type = param.tensorType;
-    info.tensorSize = tensorSize;
-    info.format = ADX_FORMAT_ND;
-    info.dataType = param.dataType;
-    info.tensorAddr = reinterpret_cast<int64_t*>(static_cast<uintptr_t>(address));
-    info.addrType = AdxAddressType::TRADITIONAL;
-    info.placement = 0;
-    info.argsOffSet = 0U;
-    info.shape = shape;
-    info.originShape = std::move(shape);
+    tensorInfo.tensorSize = tensorSize;
+    tensorInfo.format = ADX_FORMAT_ND;
+    tensorInfo.dataType = code;
+    tensorInfo.tensorAddr = reinterpret_cast<int64_t*>(static_cast<uintptr_t>(address));
+    tensorInfo.addrType = AdxAddressType::TRADITIONAL;
+    tensorInfo.placement = 0;
+    tensorInfo.argsOffSet = 0U;
+    tensorInfo.shape = shape;
+    tensorInfo.originShape = std::move(shape);
     return true;
 }
 
-static void AppendScalarJson(std::ostringstream& stream, int32_t dataType, uint64_t value)
+static void AppendScalarJson(std::ostringstream& stream, DataType dtype, uint64_t value)
 {
-    switch (dataType) {
-        case 0: { // ACL_FLOAT
-            uint32_t bits = static_cast<uint32_t>(value);
-            float scalar = 0.0F;
-            std::memcpy(&scalar, &bits, sizeof(scalar));
-            if (std::isnan(scalar)) {
-                stream << "NaN";
-            } else if (std::isinf(scalar)) {
-                stream << (scalar < 0.0F ? "-Infinity" : "Infinity");
-            } else {
-                // Keep -0.0 as a floating-point JSON value; Python parses -0 as integer zero.
-                stream << std::showpoint << std::setprecision(std::numeric_limits<float>::max_digits10) << scalar
-                       << std::noshowpoint;
-            }
-            break;
+    if (dtype == DataType::FP32) {
+        uint32_t bits = static_cast<uint32_t>(value);
+        float scalar = 0.0F;
+        std::memcpy(&scalar, &bits, sizeof(scalar));
+        if (std::isnan(scalar)) {
+            stream << "NaN";
+        } else if (std::isinf(scalar)) {
+            stream << (scalar < 0.0F ? "-Infinity" : "Infinity");
+        } else {
+            // Keep -0.0 as a floating-point JSON value; Python parses -0 as integer zero.
+            stream << std::showpoint << std::setprecision(std::numeric_limits<float>::max_digits10) << scalar
+                   << std::noshowpoint;
         }
-        case 2: // ACL_INT8
-        case 3: // ACL_INT32
-        case 6: // ACL_INT16
-        case 9: // ACL_INT64
-            stream << static_cast<int64_t>(value);
-            break;
-        case 12: // ACL_BOOL
-            stream << (value == 0U ? "false" : "true");
-            break;
-        default:
-            stream << value;
-            break;
+    } else if (dtype == DataType::BOOL) {
+        stream << (value == 0U ? "false" : "true");
+    } else if (dtype.IsSignedInt()) {
+        stream << static_cast<int64_t>(value);
+    } else {
+        stream << value;
     }
 }
 
-static const char* DirectionName(AdxTensorType type)
+static const char* DirectionName(AdxTensorType direction)
 {
-    switch (type) {
+    switch (direction) {
         case AdxTensorType::OUTPUT:
             return "output";
         case AdxTensorType::WORKSPACE:
@@ -434,57 +421,74 @@ static const char* DirectionName(AdxTensorType type)
     }
 }
 
-static std::string BuildSchemaLaunchMeta(const char* kernelName, const DumpKernelSchema& schema, const uint64_t* args,
-                                         uint32_t argSlots, const DumpLaunchState& state)
+static std::string BuildSchemaLaunchMeta(const char* kernelName, const KernelSignature& signature,
+                                         const uint64_t* argWords, uint32_t argSlotCount,
+                                         const ExceptionDumpLaunchState& launchState, uint32_t blockDim,
+                                         AdxExceptionDumpInfo& dumpInfo)
 {
     std::ostringstream stream;
-    stream << "{\"kernel_name\":\"" << kernelName << "\",\"block_dim\":" << state.blockDim << ",\"abi\":[";
+    stream << "{\"kernel_name\":\"" << kernelName << "\",\"block_dim\":" << blockDim << ",\"abi\":[";
     bool first = true;
-    size_t ptrOrdinal = 0U;
-    for (const auto& param : schema.params) {
-        if (param.argSlot >= argSlots) {
+    size_t pointerIndex = 0U;
+    for (size_t paramIndex = 0; paramIndex < signature.params.size(); ++paramIndex) {
+        if (paramIndex >= argSlotCount) {
             return "";
         }
         if (!first) {
             stream << ',';
         }
         first = false;
+        const auto& param = signature.params[paramIndex];
+        const auto word = argWords[paramIndex];
         if (param.kind == KernelParamKind::WINDOW) {
-            stream << "{\"name\":\"" << param.name << "\",\"kind\":\"window\",\"addr\":" << args[param.argSlot] << '}';
+            stream << "{\"name\":\"" << param.name << "\",\"kind\":\"window\",\"addr\":" << word << '}';
         } else if (param.kind != KernelParamKind::SCALAR) {
-            if (param.kind == KernelParamKind::PTR || param.kind == KernelParamKind::TILING) {
-                ptrOrdinal++;
+            AdxTensorInfo tensorInfo;
+            tensorInfo.type = AdxTensorType::INPUT;
+            if (param.kind == KernelParamKind::TILING) {
+                tensorInfo.type = AdxTensorType::WORKSPACE;
+            } else if (std::find(signature.outputIndices.begin(), signature.outputIndices.end(), paramIndex) !=
+                       signature.outputIndices.end()) {
+                tensorInfo.type = AdxTensorType::OUTPUT;
             }
-            AdxTensorInfo info;
-            if (!ResolveSchemaTensor(param, args, argSlots, state, ptrOrdinal == 0U ? 0U : ptrOrdinal - 1U, info)) {
-                stream << "{\"name\":\"" << param.name << "\",\"kind\":\"ptr\",\"dtype\":\"" << param.dtypeName
-                       << "\",\"addr\":0,\"size\":0,\"shape\":[],\"is_null\":"
-                       << (args[param.argSlot] == 0U ? "true" : "false") << ",\"direction\":\""
-                       << DirectionName(param.tensorType) << "\"}";
+            // A pointer that cannot be resolved still owns its slot in the recorded buffer sizes.
+            const size_t bufferIndex = pointerIndex;
+            if (param.kind == KernelParamKind::PTR || param.kind == KernelParamKind::TILING) {
+                pointerIndex++;
+            }
+            if (!ResolveSchemaTensor(signature, paramIndex, argWords, argSlotCount, launchState, bufferIndex,
+                                     tensorInfo)) {
+                stream << "{\"name\":\"" << param.name << "\",\"kind\":\"ptr\",\"dtype\":\"" << param.dtype.ToString()
+                       << "\",\"addr\":0,\"size\":0,\"shape\":[],\"is_null\":" << (word == 0U ? "true" : "false")
+                       << ",\"direction\":\"" << DirectionName(tensorInfo.type) << "\"}";
                 continue;
             }
-            stream << "{\"name\":\"" << param.name << "\",\"kind\":\"ptr\",\"dtype\":\"" << param.dtypeName
-                   << "\",\"addr\":" << reinterpret_cast<uintptr_t>(info.tensorAddr) << ",\"size\":" << info.tensorSize
-                   << ",\"shape\":[";
-            for (size_t i = 0; i < info.shape.size(); ++i) {
+            stream << "{\"name\":\"" << param.name << "\",\"kind\":\"ptr\",\"dtype\":\"" << param.dtype.ToString()
+                   << "\",\"addr\":" << word << ",\"size\":" << tensorInfo.tensorSize << ",\"shape\":[";
+            for (size_t i = 0; i < tensorInfo.shape.size(); ++i) {
                 if (i != 0U) {
                     stream << ',';
                 }
-                stream << info.shape[i];
+                stream << tensorInfo.shape[i];
             }
             // Launch-argument slot feeding each dynamic dimension (-1 = static), so an
             // offline replay can rebuild __pypto_dyn_* without parsing call_kernel.cpp.
             stream << "],\"dynamic_slots\":[";
-            for (size_t i = 0; i < param.dynamicSlots.size(); ++i) {
+            for (size_t i = 0; i < param.shape.size(); ++i) {
                 if (i != 0U) {
                     stream << ',';
                 }
-                stream << param.dynamicSlots[i];
+                // A dynamic extent is encoded as -(slot + 1); its launch argument follows the explicit parameters.
+                const int64_t extent = param.shape[i];
+                stream << (extent < 0 ? static_cast<int64_t>(signature.params.size()) - (extent + 1) : -1);
             }
-            stream << "],\"direction\":\"" << DirectionName(param.tensorType) << "\"}";
+            stream << "],\"direction\":\"" << DirectionName(tensorInfo.type) << "\"}";
+            if (dumpInfo.extraTensorNum < MAX_TENSOR_NUM) {
+                dumpInfo.tensorInfo[dumpInfo.extraTensorNum++] = std::move(tensorInfo);
+            }
         } else {
             stream << "{\"name\":\"" << param.name << "\",\"kind\":\"scalar\",\"value\":";
-            AppendScalarJson(stream, param.dataType, args[param.argSlot]);
+            AppendScalarJson(stream, param.dtype, word);
             stream << '}';
         }
     }
@@ -501,10 +505,8 @@ static bool ValidateRuntimeArgs(const ExceptionLaunchInfo& runtimeArgs)
     }
     const std::string kernelName = GetSchemaKernelName(runtimeKernelName);
     const char* invalidArgsReason = nullptr;
-    if (runtimeArgs.argAddr == nullptr) {
+    if (runtimeArgs.argsize != 0U && runtimeArgs.argAddr == nullptr) {
         invalidArgsReason = "null launch argument address";
-    } else if (runtimeArgs.argsize == 0U) {
-        invalidArgsReason = "empty launch argument buffer";
     } else if (runtimeArgs.argsize > MAX_RUNTIME_ARGS_SIZE) {
         invalidArgsReason = "launch argument buffer exceeds size limit";
     } else if (runtimeArgs.argsize % sizeof(uint64_t) != 0U) {
@@ -519,9 +521,9 @@ static bool ValidateRuntimeArgs(const ExceptionLaunchInfo& runtimeArgs)
     return true;
 }
 
-static void RunDebugCommand(const DumpKernelSchema& schema, uint32_t deviceId, bool run)
+static void RunDebugCommand(const KernelDumpConfig& dumpConfig, uint32_t deviceId, bool run)
 {
-    if (!run || schema.debugCmd.empty()) {
+    if (!run || dumpConfig.debugCmd.empty()) {
         return;
     }
     // The command was built at registration, before the faulting device was known;
@@ -530,7 +532,7 @@ static void RunDebugCommand(const DumpKernelSchema& schema, uint32_t deviceId, b
     // replacement is single-quoted so spaces and quotes in the path survive.
     const std::string dumpDir = DumpDirForDevice(deviceId);
     const std::string quotedDir = "'" + ReplaceAll(dumpDir, "'", "'\\''") + "'";
-    const std::string cmd = ReplaceAll(schema.debugCmd, DUMP_DIR_PLACEHOLDER, quotedDir);
+    const std::string cmd = ReplaceAll(dumpConfig.debugCmd, DUMP_DIR_PLACEHOLDER, quotedDir);
     int ret = std::system(cmd.c_str());
     if (ret != 0) {
         IR_LOGW() << "ProExceptionDumpCallback: debug compile command failed (ret=" << ret << ")";
@@ -540,17 +542,15 @@ static void RunDebugCommand(const DumpKernelSchema& schema, uint32_t deviceId, b
 static int32_t ProExceptionDumpCallbackImpl(const ExceptionLaunchInfo& runtimeArgs, const uint64_t* runtimeArgSlots,
                                             uint32_t runtimeArgSlotCount, uint32_t deviceId, int32_t streamId,
                                             AdxExceptionDumpInfo* exceptionDumpInfo, uint32_t* exceptionDumpRealSize,
-                                            AdxExceptionDumpMode* mode)
+                                            AdxExceptionDumpMode* dumpMode)
 {
-    *mode = AdxExceptionDumpMode::ADX_DUMP_MODE_NONE;
-    *exceptionDumpRealSize = 0U;
     const char* runtimeKernelName = runtimeArgs.kernelName.c_str();
     const std::string kernelName = GetSchemaKernelName(runtimeKernelName);
 
-    DumpKernelSchema schema;
-    DumpLaunchState state;
+    std::shared_ptr<const KernelDumpConfig> dumpConfig;
+    std::shared_ptr<ExceptionDumpLaunchState> state;
+    uint32_t blockDim = 0;
     bool runDebugCmd = false;
-    bool skipLaunchMeta = false;
     {
         std::lock_guard<std::mutex> lock(g_dumpSchemasMutex);
         auto it = g_dumpSchemas.find(kernelName);
@@ -559,43 +559,34 @@ static int32_t ProExceptionDumpCallbackImpl(const ExceptionLaunchInfo& runtimeAr
                       << "' (normalized name '" << kernelName << "'); PyPTO dump skipped";
             return 0;
         }
-        // Decide the one-time debug rebuild per device before the launch-state
-        // lookup: the rebuild does not depend on that state and must also run when
-        // the state is missing. Mark it on the stored schema, not on the copy taken
-        // below, so later faults on this device do not rebuild again.
+        dumpConfig = it->second.dumpConfig;
+        // Only a parameterless entry can legitimately have no runtime argument buffer.
+        if (runtimeArgSlotCount == 0 && !dumpConfig->signature->params.empty()) {
+            return 0;
+        }
         auto& executed = it->second.debugCmdExecutedDevices;
-        if (!it->second.debugCmd.empty() && std::find(executed.begin(), executed.end(), deviceId) == executed.end()) {
+        if (!dumpConfig->debugCmd.empty() && std::find(executed.begin(), executed.end(), deviceId) == executed.end()) {
             executed.push_back(deviceId);
             runDebugCmd = true;
         }
-        schema = it->second;
-        // Launch values are keyed by the faulting (device, stream), so a launch
-        // on another stream of the same kernel cannot overwrite what this fault
-        // actually ran with.
-        auto stateIt = g_launchStates.find(std::make_tuple(kernelName, deviceId, streamId));
-        if (stateIt == g_launchStates.end()) {
-            // Without the launch state the sidecar would have to guess block_dim and
-            // pointer sizes, so skip it. The debug artifacts do not depend on the state
-            // and are what Error-PC symbolisation needs, so still produce them.
-            IR_LOGW() << "ProExceptionDumpCallback: no launch state for kernel '" << kernelName << "' on device "
-                      << deviceId << " stream " << streamId << "; launch meta skipped, debug artifacts kept";
-            *exceptionDumpRealSize = 0U;
-            // Fall through past the lock: the debug rebuild shells out to the compiler
-            // and must not hold the schema mutex while other threads launch kernels.
-            skipLaunchMeta = true;
-        } else {
-            state = stateIt->second;
+        const auto launch = it->second.FindByStreamId(deviceId, streamId);
+        if (launch != it->second.launchStates.end()) {
+            state = launch->second;
+            blockDim = state->blockDim.load();
         }
     }
 
-    if (skipLaunchMeta) {
-        RunDebugCommand(schema, deviceId, runDebugCmd);
+    if (!state) {
+        // The debug rebuild does not require launch metadata and must run outside the lock.
+        IR_LOGW() << "ProExceptionDumpCallback: no launch state for kernel '" << kernelName << "' on device "
+                  << deviceId << " stream " << streamId << "; launch meta skipped, debug artifacts kept";
+        RunDebugCommand(*dumpConfig, deviceId, runDebugCmd);
         return 0;
     }
 
     // Supplement the native exception dump rather than replacing it: CANN's
     // default path reads the original binary and locates ALL faulting cores.
-    *mode = AdxExceptionDumpMode::ADX_DUMP_MODE_ADDITIONAL;
+    *dumpMode = AdxExceptionDumpMode::ADX_DUMP_MODE_ADDITIONAL;
 
     // The capacity is based on the number of faulting cores, but these tensors
     // describe one launch and are identical across cores. Dump them only once.
@@ -606,46 +597,26 @@ static int32_t ProExceptionDumpCallbackImpl(const ExceptionLaunchInfo& runtimeAr
     // repeating them here would run a second diagnostic on the fake core 0/0.
     snprintf(dumpInfo.kernelName, MAX_KERNEL_BUF_LEN, "%s", kernelName.c_str());
     snprintf(dumpInfo.kernelDisplayName, MAX_KERNEL_BUF_LEN, "%s", kernelName.c_str());
-    uint32_t idx = 0U;
-    size_t ptrOrdinal = 0U;
-    for (const auto& param : schema.params) {
-        if (idx >= MAX_TENSOR_NUM) {
-            break;
-        }
-        if (param.kind == KernelParamKind::SCALAR || param.kind == KernelParamKind::WINDOW) {
-            continue;
-        }
-        if (param.kind == KernelParamKind::PTR || param.kind == KernelParamKind::TILING) {
-            ptrOrdinal++;
-        }
-        if (ResolveSchemaTensor(param, runtimeArgSlots, runtimeArgSlotCount, state,
-                                ptrOrdinal == 0U ? 0U : ptrOrdinal - 1U, dumpInfo.tensorInfo[idx])) {
-            idx++;
-        }
-    }
-    dumpInfo.extraTensorNum = idx;
-
+    const std::string launchMeta = BuildSchemaLaunchMeta(kernelName.c_str(), *dumpConfig->signature, runtimeArgSlots,
+                                                         runtimeArgSlotCount, *state, blockDim, dumpInfo);
     *exceptionDumpRealSize = 1U;
-
-    const std::string launchMeta = BuildSchemaLaunchMeta(kernelName.c_str(), schema, runtimeArgSlots,
-                                                         runtimeArgSlotCount, state);
     WriteLaunchMetaFile(kernelName.c_str(), deviceId, launchMeta.c_str());
 
-    RunDebugCommand(schema, deviceId, runDebugCmd);
+    RunDebugCommand(*dumpConfig, deviceId, runDebugCmd);
 
     return 0;
 }
 
 static int32_t ProExceptionDumpCallback(void* exceptionInfo, AdxExceptionDumpInfo* exceptionDumpInfo,
-                                        uint32_t exceptionDumpSize, uint32_t* exceptionDumpRealSize,
-                                        AdxExceptionDumpMode* mode)
+                                        uint32_t dumpInfoCapacity, uint32_t* dumpInfoCount,
+                                        AdxExceptionDumpMode* dumpMode)
 {
-    if (exceptionDumpInfo == nullptr || exceptionDumpRealSize == nullptr || mode == nullptr) {
+    if (exceptionDumpInfo == nullptr || dumpInfoCount == nullptr || dumpMode == nullptr) {
         return 1;
     }
-    *mode = AdxExceptionDumpMode::ADX_DUMP_MODE_NONE;
-    *exceptionDumpRealSize = 0U;
-    if (exceptionDumpSize == 0U) {
+    *dumpMode = AdxExceptionDumpMode::ADX_DUMP_MODE_NONE;
+    *dumpInfoCount = 0U;
+    if (dumpInfoCapacity == 0U) {
         return 0;
     }
     ExceptionLaunchInfo runtimeArgs;
@@ -657,14 +628,16 @@ static int32_t ProExceptionDumpCallback(void* exceptionInfo, AdxExceptionDumpInf
         return 0;
     }
     std::vector<uint64_t> runtimeArgStorage(runtimeArgs.argsize / sizeof(uint64_t));
-    const auto aclMemcpy = GetAclExceptionApi().memcpy;
-    // ACL_MEMCPY_DEVICE_TO_HOST is 2; keep this C ABI boundary independent of ACL headers.
-    const auto ret = aclMemcpy == nullptr ? -1 :
-                                            aclMemcpy(runtimeArgStorage.data(), runtimeArgs.argsize,
-                                                      runtimeArgs.argAddr, runtimeArgs.argsize, 2);
-    if (ret != 0) {
-        IR_LOGW() << "ProExceptionDumpCallback: copy runtime launch arguments failed (ret=" << ret << ")";
-        return 0;
+    if (!runtimeArgStorage.empty()) {
+        const auto aclMemcpy = GetAclExceptionApi().memcpy;
+        // ACL_MEMCPY_DEVICE_TO_HOST is 2; keep this C ABI boundary independent of ACL headers.
+        const auto ret = aclMemcpy == nullptr ? -1 :
+                                                aclMemcpy(runtimeArgStorage.data(), runtimeArgs.argsize,
+                                                          runtimeArgs.argAddr, runtimeArgs.argsize, 2);
+        if (ret != 0) {
+            IR_LOGW() << "ProExceptionDumpCallback: copy runtime launch arguments failed (ret=" << ret << ")";
+            return 0;
+        }
     }
     // Device and stream identify which launch faulted; both come from the exception
     // record so they agree with the directory CANN writes the payload into.
@@ -676,135 +649,103 @@ static int32_t ProExceptionDumpCallback(void* exceptionInfo, AdxExceptionDumpInf
         IR_LOGW() << "ProExceptionDumpCallback: device/stream id unavailable from exception info; PyPTO dump skipped";
         return 0;
     }
-    return ProExceptionDumpCallbackImpl(
-        runtimeArgs, runtimeArgStorage.data(), static_cast<uint32_t>(runtimeArgStorage.size()), deviceId,
-        static_cast<int32_t>(streamRaw), exceptionDumpInfo, exceptionDumpRealSize, mode);
+    return ProExceptionDumpCallbackImpl(runtimeArgs, runtimeArgStorage.data(),
+                                        static_cast<uint32_t>(runtimeArgStorage.size()), deviceId,
+                                        static_cast<int32_t>(streamRaw), exceptionDumpInfo, dumpInfoCount, dumpMode);
 }
 
-extern "C" {
-
-int32_t pro_register_exception_dump_callback()
+static bool ResolveDumpStreamId(const char* kernelName, void* stream, int32_t& streamId)
 {
-    if (g_registered) {
+    const auto& api = GetAclExceptionApi();
+    if (api.getStreamId == nullptr) {
+        IR_LOGW() << "ProExceptionDumpCallback: aclrtStreamGetId unavailable; launch states of kernel '" << kernelName
+                  << "' collapse onto stream 0";
+        return true;
+    }
+    return api.getStreamId(stream, &streamId) == 0;
+}
+
+std::shared_ptr<ExceptionDumpLaunchState> pypto::runtime::PrepareDump(
+    const std::shared_ptr<KernelDumpConfig>& dumpConfig, uint32_t deviceId, void* stream, uint32_t blocks,
+    std::vector<size_t> bufferSizes)
+{
+    const auto& name = dumpConfig->signature->name;
+    const LaunchStreamKey key{deviceId, reinterpret_cast<uintptr_t>(stream)};
+    std::unique_lock<std::mutex> lock(g_dumpSchemasMutex);
+    const bool enabled = dumpConfig->dumpEnabled;
+    if (!enabled || bufferSizes.size() != dumpConfig->bufferSizeIndices.size()) {
+        if (enabled) {
+            dumpConfig->dumpEnabled = false;
+        }
+        g_dumpSchemas.erase(name);
+        return nullptr;
+    }
+
+    const auto findRequest = [&]() -> std::shared_ptr<ExceptionDumpLaunchState> {
+        const auto it = g_dumpSchemas.find(name);
+        if (it == g_dumpSchemas.end() || it->second.dumpConfig != dumpConfig) {
+            return nullptr;
+        }
+        const auto& launchStates = it->second.launchStates;
+        const auto found = launchStates.find(key);
+        if (found == launchStates.end() || found->second->requestedBlocks != blocks ||
+            found->second->bufferSizes != bufferSizes) {
+            return nullptr;
+        }
+        return found->second;
+    };
+    if (auto hit = findRequest()) {
+        return hit;
+    }
+
+    int32_t streamId = 0;
+    if (stream != nullptr) {
+        // Another launch may disable this config or install the request while ACL runs outside the lock.
+        lock.unlock();
+        const bool resolved = ResolveDumpStreamId(name.c_str(), stream, streamId);
+        lock.lock();
+        if (!dumpConfig->dumpEnabled) {
+            return nullptr;
+        }
+        if (auto hit = findRequest()) {
+            return hit;
+        }
+        if (!resolved) {
+            IR_LOGW() << "ProExceptionDumpCallback: failed to resolve stream for '" << name << "'";
+            g_dumpSchemas.erase(name);
+            return nullptr;
+        }
+    }
+    auto& active = g_dumpSchemas[name];
+    if (active.dumpConfig != dumpConfig) {
+        active = {dumpConfig, {}, {}};
+    }
+    // A new handle may reuse a stream ID. Keep the callback lookup unambiguous.
+    const auto previous = active.FindByStreamId(deviceId, streamId);
+    if (previous != active.launchStates.end() && previous->first != key) {
+        active.launchStates.erase(previous);
+    }
+    auto& record = active.launchStates[key];
+    record = std::make_shared<ExceptionDumpLaunchState>(streamId, blocks, std::move(bufferSizes));
+    return record;
+}
+
+int32_t pypto::runtime::RegisterExceptionDumpCallback()
+{
+    // Serialize loading and registration, but allow a later bind to retry after failure.
+    static std::mutex registrationMutex;
+    static bool registered = false;
+    std::lock_guard<std::mutex> lock(registrationMutex);
+    if (registered) {
         return 0;
     }
     auto regFunc = LoadAdumpRegFunc();
     if (regFunc == nullptr) {
         return -1;
     }
-    int32_t ret = regFunc(ProExceptionDumpCallback);
-    if (ret == 0) {
-        g_registered = true;
-    }
+    const int32_t ret = regFunc(ProExceptionDumpCallback);
+    registered = ret == 0;
     return ret;
-}
-
-int32_t pro_register_dump_schema(const char* kernelName, int32_t numParams, const int32_t* kinds,
-                                 const int32_t* tensorTypes, const int32_t* dataTypes, const int32_t* elementBits,
-                                 const char* const* names, const char* const* dtypeNames, const int32_t* shapeCounts,
-                                 const int64_t* flatShapes, const int32_t* flatDynamicSlots, const char* debugCmd)
-{
-    if (kernelName == nullptr || kernelName[0] == '\0' || numParams < 0 || numParams > MAX_TENSOR_NUM) {
-        return 1;
-    }
-    if (numParams > 0 && (kinds == nullptr || tensorTypes == nullptr || dataTypes == nullptr ||
-                          elementBits == nullptr || names == nullptr || dtypeNames == nullptr ||
-                          shapeCounts == nullptr || flatShapes == nullptr || flatDynamicSlots == nullptr)) {
-        return 1;
-    }
-
-    DumpKernelSchema schema;
-    schema.params.reserve(static_cast<size_t>(numParams));
-    for (int32_t i = 0; i < numParams; ++i) {
-        if (kinds[i] < static_cast<int32_t>(KernelParamKind::TENSOR) ||
-            kinds[i] > static_cast<int32_t>(KernelParamKind::WINDOW) || shapeCounts[i] < 0 ||
-            shapeCounts[i] > MAX_SCHEMA_DIMS) {
-            return 1;
-        }
-        DumpParamSchema param;
-        param.name = names[i] == nullptr ? "" : names[i];
-        param.dtypeName = dtypeNames[i] == nullptr ? "" : dtypeNames[i];
-        param.kind = static_cast<KernelParamKind>(kinds[i]);
-        param.tensorType = static_cast<AdxTensorType>(tensorTypes[i]);
-        param.dataType = dataTypes[i];
-        param.elementBits = elementBits[i];
-        param.argSlot = static_cast<uint32_t>(i);
-        for (int32_t dim = 0; dim < shapeCounts[i]; ++dim) {
-            const size_t offset = static_cast<size_t>(i) * MAX_SCHEMA_DIMS + static_cast<size_t>(dim);
-            param.shape.push_back(flatShapes[offset]);
-            param.dynamicSlots.push_back(flatDynamicSlots[offset]);
-        }
-        schema.params.push_back(std::move(param));
-    }
-    if (debugCmd != nullptr) {
-        schema.debugCmd = debugCmd;
-    }
-
-    std::lock_guard<std::mutex> lock(g_dumpSchemasMutex);
-    // A re-registered schema (e.g. another compile variant) invalidates the launch
-    // state recorded against the previous one, whose pointer layout may differ.
-    for (auto it = g_launchStates.begin(); it != g_launchStates.end();) {
-        if (std::get<0>(it->first) == kernelName) {
-            it = g_launchStates.erase(it);
-        } else {
-            ++it;
-        }
-    }
-    g_dumpSchemas[std::string(kernelName)] = std::move(schema);
-    return 0;
-}
-
-int32_t pro_unregister_dump_schema(const char* kernelName)
-{
-    if (kernelName == nullptr || kernelName[0] == '\0') {
-        return 1;
-    }
-    std::lock_guard<std::mutex> lock(g_dumpSchemasMutex);
-    g_dumpSchemas.erase(kernelName);
-    // Launch states belong to the schema; drop every (device, stream) entry of it.
-    for (auto it = g_launchStates.begin(); it != g_launchStates.end();) {
-        if (std::get<0>(it->first) == kernelName) {
-            it = g_launchStates.erase(it);
-        } else {
-            ++it;
-        }
-    }
-    return 0;
-}
-
-int32_t pro_set_dump_runtime_info(const char* kernelName, uint32_t deviceId, void* stream, uint32_t blockDim,
-                                  int32_t numSizes, const size_t* argSizes)
-{
-    if (kernelName == nullptr || kernelName[0] == '\0' || numSizes < 0 || (numSizes > 0 && argSizes == nullptr)) {
-        return 1;
-    }
-    // Stream ids are assigned per device, so the handle alone is not a key.
-    int32_t streamId = 0;
-    const auto& api = GetAclExceptionApi();
-    if (stream != nullptr && api.getStreamId == nullptr) {
-        IR_LOGW() << "ProExceptionDumpCallback: aclrtStreamGetId unavailable; launch states of kernel '" << kernelName
-                  << "' collapse onto stream 0";
-    } else if (stream != nullptr && api.getStreamId(stream, &streamId) != 0) {
-        return 1;
-    }
-    std::lock_guard<std::mutex> lock(g_dumpSchemasMutex);
-    auto it = g_dumpSchemas.find(kernelName);
-    if (it == g_dumpSchemas.end()) {
-        return 1;
-    }
-    size_t expectedSizes = 0U;
-    for (const auto& param : it->second.params) {
-        if (param.kind == KernelParamKind::PTR || param.kind == KernelParamKind::TILING) {
-            ++expectedSizes;
-        }
-    }
-    if (static_cast<size_t>(numSizes) != expectedSizes) {
-        return 1;
-    }
-    DumpLaunchState& state = g_launchStates[std::make_tuple(std::string(kernelName), deviceId, streamId)];
-    state.blockDim = blockDim;
-    state.ptrSizes.assign(argSizes, argSizes + static_cast<size_t>(numSizes));
-    return 0;
 }
 
 #ifdef ENABLE_TESTS
@@ -847,7 +788,9 @@ extern "C" int32_t pro_test_exception_dump_callback_with_runtime_info(
         dumpInfo.argssize = argsSize;
         dumpInfo.bin = bin;
         std::vector<uint64_t> runtimeArgStorage(argsSize / sizeof(uint64_t));
-        std::memcpy(runtimeArgStorage.data(), argAddr, argsSize);
+        if (argsSize != 0U) {
+            std::memcpy(runtimeArgStorage.data(), argAddr, argsSize);
+        }
         ret = ProExceptionDumpCallbackImpl(runtimeArgs, runtimeArgStorage.data(),
                                            static_cast<uint32_t>(runtimeArgStorage.size()), deviceId,
                                            static_cast<int32_t>(streamId), dumpInfos.data(), &realDumpSize, &dumpMode);
@@ -876,4 +819,3 @@ extern "C" int32_t pro_test_exception_dump_callback_with_runtime_info(
     return ret;
 }
 #endif
-}

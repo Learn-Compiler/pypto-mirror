@@ -18,6 +18,7 @@
 
 #include "ir/type.h"
 #include "pypto_pro/backend/common/cann_runtime.h"
+#include "pypto_pro/runtime/exception_dump.h"
 
 namespace pypto::ir {
 class Function;
@@ -69,6 +70,7 @@ struct KernelSignature {
 
     std::string name;
     std::vector<KernelParamSpec> params;
+    std::vector<size_t> outputIndices;
     size_t dynamicDimCount = 0; // Dynamic extents in the packet tail, in tensor and axis order.
 
 private:
@@ -92,11 +94,14 @@ private:
 
 struct KernelLaunchEntry {
     std::shared_ptr<const KernelSignature> signature;
+    std::shared_ptr<KernelDumpConfig> dumpConfig;
     void* call = nullptr;
 
-    int64_t LaunchKernel(uint32_t blocks, void* stream, uint64_t* packedArgs) const;
+    int64_t LaunchKernel(uint32_t blocks, void* stream, uint32_t deviceId, uint64_t* packedArgs,
+                         std::vector<size_t> dumpSizes) const;
 };
 
+// A null debugCmd disables the exception dump; an empty one keeps the dump without a debug rebuild.
 KernelLaunchEntry BindKernelLaunchEntry(const std::string& libPath,
-                                        const std::shared_ptr<const KernelSignature>& signature);
+                                        const std::shared_ptr<const KernelSignature>& signature, const char* debugCmd);
 } // namespace pypto::runtime

@@ -68,10 +68,10 @@
       "code_entries": [
         "python/pypto_pro/runtime/jit.py (_validate_datatype_schema / _datatype_hash)",
         "python/pypto_pro/ir/_utils.py (require_dtype_in / require_dtypes_match / require_scalar_with_dtype)",
-        "python/pypto_pro/runtime/exception_dump.py (_PL_DTYPE_TO_DUMP_DTYPE / _PL_DTYPE_TO_ACL_DTYPE)"
+        "framework/include/pypto_pro/runtime/exception_dump.h (GetDumpTypeCode)"
       ],
       "pitfalls": [
-        "PR !7496 / !7626：运行期标量须精确匹配 Tile dtype，整数 Tile 须拒绝 ConstFloat（如 1.0）；新增 dtype 须同步 exception_dump 类型映射表"
+        "PR !7496 / !7626：运行期标量须精确匹配 Tile dtype，整数 Tile 须拒绝 ConstFloat（如 1.0）；新增 dtype 须同步 exception_dump.h 中 GetDumpTypeCode 的 dump 编码表"
       ],
       "test_focus": "覆盖不同底层指令路径的合法 dtype、不支持 dtype 拒绝、跨操作数/标量 dtype 错配，以及 datatype 特化 A→B→A 隔离"
     },
@@ -727,13 +727,15 @@
       "aliases": ["Exception Dump", "exception dump", "dump", "异常 dump", "异常 Dump", "越界 dump", "aicore_error"],
       "orth": ["ORTH-15"],
       "links": ["launch", "super_kernel", "datatype", "stride", "jit"],
-      "why": "注册 CANN AICore 异常回调并缓存 Host 启动 ABI schema（Tensor/Ptr/Tiling 用 _PL_DTYPE_TO_DUMP_DTYPE，Scalar 用 _PL_DTYPE_TO_ACL_DTYPE）；按 (kernel, device, stream) 隔离状态并回写真实 block_dim，ADX 张量描述符写 format=ND，_launch_args.json 记 direction/dynamic_slots（PR !8098）",
+      "why": "注册 CANN AICore 异常回调；dump schema 由原生 KernelSignature 在绑定 kernel 时于 C++ 构建（KernelDumpConfig），dtype 到 dump 编码的映射见 GetDumpTypeCode；按 (kernel, device, stream) 隔离状态并回写真实 block_dim，ADX 张量描述符写 format=ND，_launch_args.json 记 direction/dynamic_slots（PR !8098）",
       "code_entries": [
-        "python/pypto_pro/runtime/exception_dump.py",
-        "framework/src/interface/pypto_pro/backend/call_back/exception_dump_callback.cpp"
+        "python/pypto_pro/runtime/exception_dump.py (_build_debug_compile_cmd)",
+        "framework/include/pypto_pro/runtime/exception_dump.h (KernelDumpConfig / GetDumpTypeCode)",
+        "framework/src/interface/pypto_pro/runtime/kernel_launch.cpp (KernelDumpConfig / BindKernelLaunchEntry)",
+        "framework/src/interface/pypto_pro/runtime/exception_dump_callback.cpp"
       ],
       "pitfalls": [
-        "PR !8098：Tensor/Ptr/Tiling 误传 aclDataType 会导致 dump 头部 dtype 错位；多流/多卡并发未按 (kernel, device, stream) 隔离会互相覆盖 block_dim；format=ND 写入 AdxTensorInfo 而非 _launch_args.json；auto 启动须回写真实核数而非哨兵 0；表外 dtype 单次告警"
+        "PR !8098：Tensor/Ptr/Tiling 误传 aclDataType 会导致 dump 头部 dtype 错位；多流/多卡并发未按 (kernel, device, stream) 隔离会互相覆盖 block_dim；format=ND 写入 AdxTensorInfo 而非 _launch_args.json；auto 启动须回写真实核数而非哨兵 0；不支持的 dtype 在绑定 kernel 时告警并关闭 dump"
       ],
       "test_focus": "改动 launch/dtype/sk_cap/编译参数时，区分验证 AdxTensorInfo/dump 数据头（DT 码、format=ND）与 _launch_args.json（direction、dynamic_slots、真实 block_dim）、per-stream/device 隔离及无 launch state 保留 debug 产物"
     },

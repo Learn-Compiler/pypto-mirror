@@ -33,5 +33,5 @@ void pypto::ir::BindKernelRuntime(py::module_& m)
         .def("__call__", &TorchLaunchEntry::operator(), py::arg("args"), py::arg("blocks"), py::arg("stream"),
              py::arg("device_id"));
     m.def("_bind_kernel_launch", &runtime::BindTorchLaunchEntry, py::arg("lib_path"),
-          py::arg("launch_param").none(false));
+          py::arg("launch_param").none(false), py::arg("debug_cmd"));
 }
