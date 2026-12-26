@@ -50,6 +50,22 @@ public:
     void TearDown() override {}
 };
 
+TEST_F(TestPlatform, CubeEpilogueSupportFollowsArchitecture)
+{
+    SoC soc{};
+    soc.SetNPUArch(NPUArch::DAV_5101);
+    EXPECT_TRUE(SupportsCubeEpilogue(NPUArch::DAV_5101));
+    EXPECT_TRUE(soc.IsSupportCubeEpilogue());
+
+    for (auto arch : {NPUArch::DAV_1001, NPUArch::DAV_2201, NPUArch::DAV_3003, NPUArch::DAV_3113, NPUArch::DAV_3510,
+                      NPUArch::DAV_9201, NPUArch::ARCH_FUSE, NPUArch::DAV_UNKNOWN}) {
+        SCOPED_TRACE(static_cast<int>(arch));
+        soc.SetNPUArch(arch);
+        EXPECT_FALSE(SupportsCubeEpilogue(arch));
+        EXPECT_FALSE(soc.IsSupportCubeEpilogue());
+    }
+}
+
 TEST_F(TestPlatform, TestParser)
 {
     const size_t expectAICoreCnt = 28UL;

@@ -1,0 +1,30 @@
+// bias
+{
+MatmulMacroConfig matmul_cfg_0;
+TMATMUL<AccPhase::Final>(acc.tile, lhs.tile, rhs.tile, addend.tile, matmul_cfg_0);
+}
+// bias on first slice
+{
+MatmulMacroConfig matmul_cfg_0;
+TMATMUL<AccPhase::Partial>(acc.tile, lhs.tile, rhs.tile, addend.tile, matmul_cfg_0);
+}
+// initial write
+{
+MatmulMacroConfig matmul_cfg_0;
+TMATMUL<AccPhase::Final>(acc.tile, lhs.tile, rhs.tile, matmul_cfg_0);
+}
+// partial sum
+{
+MatmulMacroConfig matmul_cfg_0;
+TMATMUL<AccPhase::Partial, decltype(acc.tile), decltype(lhs.tile), decltype(rhs.tile), true>(acc.tile, lhs.tile, rhs.tile, matmul_cfg_0);
+}
+// scalar output
+{
+SetMFpcForFp16<half>();
+SetMQuantPre<half>(0.0f);
+MatmulConfig acc_from_cfg_0;
+acc_from_cfg_0.initCtrl = false;
+acc_from_cfg_0.preQuant = MatmulPreQuant::DeqF16Scalar;
+acc_from_cfg_0.sizeN = (uint16_t)rhs.tile.GetValidCol();
+TMatmulCore<decltype(dst.tile), decltype(lhs.tile), decltype(rhs.tile)>(dst.tile.data(), lhs.tile.data(), rhs.tile.data(), (__cbuf__ int32_t*)GetCbufTilePtr(acc.tile.data()), 0, (uint16_t)lhs.tile.GetValidRow(), (uint16_t)lhs.tile.GetValidCol(), (uint16_t)rhs.tile.GetValidCol(), ::PtoMatmulConfigValue(acc_from_cfg_0));
+}

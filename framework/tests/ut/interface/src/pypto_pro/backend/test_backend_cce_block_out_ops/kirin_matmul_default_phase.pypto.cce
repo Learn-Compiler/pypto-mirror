@@ -1,0 +1,10 @@
+// init
+{
+MatmulMacroConfig matmul_cfg_0;
+TMATMUL<AccPhase::Unspecified>(acc.tile, lhs.tile, rhs.tile, matmul_cfg_0);
+}
+// acc
+{
+MatmulMacroConfig matmul_cfg_0;
+TMATMUL<AccPhase::Unspecified, decltype(acc.tile), decltype(lhs.tile), decltype(rhs.tile), true>(acc.tile, lhs.tile, rhs.tile, matmul_cfg_0);
+}

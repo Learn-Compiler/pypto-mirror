@@ -132,15 +132,13 @@ OpRegistry& OpRegistry::GetInstance()
     return instance;
 }
 
-OpRegistryEntry& OpRegistry::Register(const std::string& opName)
+OpRegistryEntry& OpRegistry::Register(const std::string& opName, Arch arch)
 {
-    // Check if operator is already registered
-    PRO_IR_CHECK(ExternalError::INVALID_OPERATION, registry_.find(opName) == registry_.end())
-        << "Operator '" + opName + "' is already registered";
-
-    // Create and insert the entry into the registry
-    auto result = registry_.emplace(opName, OpRegistryEntry());
-    auto& entry = result.first->second;
+    auto& variants = registry_[opName];
+    auto [it, inserted] = variants.try_emplace(arch);
+    PRO_IR_CHECK(ExternalError::INVALID_OPERATION, inserted)
+        << "Operator '" << opName << "' is already registered for " << npu::tile_fwk::NPUArchToString(arch);
+    auto& entry = it->second;
     entry.set_name(opName);
 
     // Create the operator instance with the operator name
@@ -153,24 +151,20 @@ OpRegistryEntry& OpRegistry::Register(const std::string& opName)
 // OpRegistry Implementation
 // ============================================================================
 
-CallPtr OpRegistry::Create(const std::string& opName, const std::vector<ExprPtr>& args, Span span) const
+CallPtr OpRegistry::Create(const std::string& opName, const std::vector<ExprPtr>& args, Span span, Arch arch) const
 {
     // Call new version with empty kwargs for backward compatibility
-    return Create(opName, args, {}, std::move(span));
+    return Create(opName, args, {}, std::move(span), arch);
 }
 
 CallPtr OpRegistry::Create(const std::string& opName, const std::vector<ExprPtr>& args,
-                           const std::vector<std::pair<std::string, std::any>>& kwargs, Span span) const
+                           const std::vector<std::pair<std::string, std::any>>& kwargs, Span span, Arch arch) const
 {
     // Publish the DSL location for the whole of Create(): ValidateKwargs and the
     // deduce callbacks take no span, so their errors rely on the ambient one.
     const pro::SpanScope spanScope(span);
 
-    // Look up operator in registry
-    auto it = registry_.find(opName);
-    PRO_IR_CHECK(ExternalError::KEY_ERROR, it != registry_.end()) << "Operator '" + opName + "' not found in registry";
-
-    const auto& entry = it->second;
+    const auto& entry = GetEntry(opName, arch);
 
     // Validate kwargs against allowed attributes (stored in Op)
     OpPtr op = entry.GetOp();
@@ -193,19 +187,28 @@ CallPtr OpRegistry::Create(const std::string& opName, const std::vector<ExprPtr>
     return std::make_shared<Call>(opName, args, normalized, resultType, std::move(span));
 }
 
-const OpRegistryEntry& OpRegistry::GetEntry(const std::string& opName) const
+const OpRegistryEntry* OpRegistry::FindEntry(const std::string& opName, Arch arch) const
 {
-    auto it = registry_.find(opName);
-    PRO_IR_CHECK(ExternalError::KEY_ERROR, it != registry_.end()) << "Operator '" + opName + "' not found in registry";
-    return it->second;
+    const auto it = registry_.find(opName);
+    if (it == registry_.end()) {
+        return nullptr;
+    }
+    const auto& variants = it->second;
+    auto entry = variants.find(arch);
+    if (entry == variants.end() && arch != Arch::DAV_UNKNOWN) {
+        entry = variants.find(Arch::DAV_UNKNOWN);
+    }
+    return entry == variants.end() ? nullptr : &entry->second;
 }
 
-OpPtr OpRegistry::GetOp(const std::string& opName) const
+const OpRegistryEntry& OpRegistry::GetEntry(const std::string& opName, Arch arch) const
 {
-    auto it = registry_.find(opName);
-    PRO_IR_CHECK(ExternalError::KEY_ERROR, it != registry_.end()) << "Operator '" + opName + "' not found in registry";
-    return it->second.GetOp();
+    const auto* entry = FindEntry(opName, arch);
+    PRO_IR_CHECK(ExternalError::KEY_ERROR, entry != nullptr) << "Operator '" + opName + "' not found in registry";
+    return *entry;
 }
+
+OpPtr OpRegistry::GetOp(const std::string& opName, Arch arch) const { return GetEntry(opName, arch).GetOp(); }
 
 } // namespace ir
 } // namespace pypto

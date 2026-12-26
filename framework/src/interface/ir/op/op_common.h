@@ -47,6 +47,25 @@ inline TypePtr DeduceUnknownType(const std::vector<ExprPtr>&, const std::vector<
     return GetUnknownType();
 }
 
+// Direct deduction can receive int. Keep normalized int64_t values intact until validation.
+inline void ValidateMatmulPhase(const std::vector<std::pair<std::string, std::any>>& kwargs, const char* op)
+{
+    using npu::tile_fwk::ExternalError;
+    for (const auto& [key, value] : kwargs) {
+        if (key != "phase") {
+            continue;
+        }
+        const auto* phase64 = std::any_cast<int64_t>(&value);
+        const auto* phaseInt = std::any_cast<int>(&value);
+        PRO_IR_CHECK(ExternalError::INVALID_TYPE, phase64 || phaseInt) << op << ": phase must be an integer";
+        const int64_t phase = phase64 ? *phase64 : *phaseInt;
+        PRO_IR_CHECK(ExternalError::INVALID_VAL, phase == static_cast<int64_t>(AccPhase::Unspecified) ||
+                                                     phase == static_cast<int64_t>(AccPhase::Partial) ||
+                                                     phase == static_cast<int64_t>(AccPhase::Final))
+            << op << ": invalid accumulation phase " << phase;
+    }
+}
+
 // Validate the optional "algo" precision selector at IR construction time so an
 // out-of-range value fails here instead of only in codegen.
 inline void ValidateAlgoKwarg(const std::vector<std::pair<std::string, std::any>>& kwargs)

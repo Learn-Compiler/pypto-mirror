@@ -1,0 +1,25 @@
+#ifndef PYPTO_SYNCED_TILE_DEFINED
+#define PYPTO_SYNCED_TILE_DEFINED
+#include <stdint.h>
+template<class Tile, uint32_t N> struct SyncedTile {
+    using PtoTile = Tile;
+    PtoTile tile;
+    int64_t mutex_ids[N];
+};
+#endif
+#include <pypto_tensor_wrapper.h>
+#include <pypto_dump.h>
+__aicore__ inline void kernel_impl_cube()
+{
+
+    using dst_Type = SyncedTile<Tile<TileType::Mat, half, 64, 64, BLayout::ColMajor, -1, -1, SLayout::RowMajor, 512, PadValue::Null, CompactMode::Normal>, 0>;
+    dst_Type dst{dst_Type::PtoTile(64, 64), {}};
+    TASSIGN(dst.tile, 0x0);
+    using lhs_Type = SyncedTile<Tile<TileType::Mat, half, 64, 64, BLayout::ColMajor, -1, -1, SLayout::RowMajor, 512, PadValue::Null, CompactMode::Normal>, 0>;
+    lhs_Type lhs{lhs_Type::PtoTile(64, 64), {}};
+    TASSIGN(lhs.tile, 0x8000);
+    using rhs_Type = SyncedTile<Tile<TileType::Right, half, 64, 64, BLayout::RowMajor, -1, -1, SLayout::ColMajor, 512, PadValue::Null, CompactMode::Normal>, 0>;
+    rhs_Type rhs{rhs_Type::PtoTile(64, 64), {}};
+    TASSIGN(rhs.tile, 0x0);
+    TMATMUL<AccPhase::Final>(dst.tile, lhs.tile, rhs.tile);
+}

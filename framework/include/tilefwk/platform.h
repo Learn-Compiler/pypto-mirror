@@ -21,6 +21,7 @@
 #include <vector>
 #include <sstream>
 #include <algorithm>
+#include <array>
 #include <map>
 #include <set>
 #include <memory>
@@ -450,6 +451,14 @@ inline bool IsLiteNPU(NPUArch arch)
     return arch == NPUArch::DAV_3113 || arch == NPUArch::DAV_3003 || arch == NPUArch::DAV_5101;
 }
 
+// These targets share the Mat operands and quant_pre contract used by IR and CCE.
+inline constexpr std::array kCubeEpilogueArchs{NPUArch::DAV_5101};
+
+inline bool SupportsCubeEpilogue(NPUArch arch)
+{
+    return std::find(kCubeEpilogueArchs.begin(), kCubeEpilogueArchs.end(), arch) != kCubeEpilogueArchs.end();
+}
+
 inline bool IsCVMixArch(NPUArch arch)
 {
     return arch == NPUArch::DAV_3510 || arch == NPUArch::DAV_9201 || arch == NPUArch::ARCH_FUSE;
@@ -508,8 +517,7 @@ private:
     size_t aicpu_cache_ = static_cast<size_t>(-1);
 
 public:
-    // kirin9050(DAV_5101) matmul 宏指令支持判断：宏指令仅 kirin9050 支持，按架构判定
-    bool IsSupportCubeEpilogue() const { return version_ == NPUArch::DAV_5101; }
+    bool IsSupportCubeEpilogue() const { return SupportsCubeEpilogue(version_); }
     void SetDie(const Die& die) { die_ = die; }
     void SetNPUArch(NPUArch version) { version_ = version; }
     void SetNPUArch(const std::string& version);

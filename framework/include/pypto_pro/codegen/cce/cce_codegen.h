@@ -149,6 +149,7 @@ public:
     // CodegenBase interface (unified API for operator codegen callbacks)
     [[nodiscard]] std::string GetCurrentResultTarget() const override { return currentTargetVar_; }
     void Emit(const std::string& line) override;
+    void RequireMatmulConfigValueHelper() { needsMatmulConfigValueHelper_ = true; }
     bool needsSimtAtomicHeader_ = false;
     bool needsSimtGroupHeader_ = false;
     bool needsSimtDistributeHeader_ = false;
@@ -486,6 +487,7 @@ private:
     const ir::SectionKind target_; ///< Fixed Cube/Vector target for this generator
     bool inVfSection_ = false;     ///< True inside a nested VF section
     bool needsScalarHelpers_ = false;
+    bool needsMatmulConfigValueHelper_ = false;
     bool needsPmuTail_ = false; ///< Set by successfully emitted stamps; reset for each function.
     /// True when this GenerateSingle call emits the AICPU bare body.
     /// Impl head qualifier: empty for the bare body (impl is a plain helper under the entry wrapper).

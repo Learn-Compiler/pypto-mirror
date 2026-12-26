@@ -1,0 +1,4 @@
+{
+MatmulMacroConfig matmul_cfg_1;
+TMATMUL<AccPhase::Partial, decltype(acc.tile), Tile<TileType::Mat, half, 64, 64, BLayout::ColMajor, -1, -1, SLayout::RowMajor, 512, PadValue::Null, CompactMode::Normal>, decltype(rhs.tile), true>(acc.tile, tiles[matmul_cfg_0 % 2].tile, rhs.tile, matmul_cfg_1);
+}

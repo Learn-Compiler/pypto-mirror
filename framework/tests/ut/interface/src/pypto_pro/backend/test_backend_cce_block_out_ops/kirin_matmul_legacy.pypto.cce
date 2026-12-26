@@ -1,0 +1,8 @@
+// bias
+TMATMUL_BIAS<AccPhase::Final>(out.tile, left.tile, rhs.tile, addend.tile);
+// acc
+TMATMUL_ACC<AccPhase::Final>(out.tile, out.tile, left.tile, rhs.tile);
+// int32 init
+TMATMUL<AccPhase::Final>(sum.tile, int8_lhs.tile, int8_rhs.tile);
+// int32 acc
+TMATMUL_ACC<AccPhase::Final>(sum.tile, sum.tile, int8_lhs.tile, int8_rhs.tile);

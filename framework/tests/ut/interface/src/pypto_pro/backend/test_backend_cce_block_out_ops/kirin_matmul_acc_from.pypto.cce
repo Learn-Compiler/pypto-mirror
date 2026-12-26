@@ -1,0 +1,49 @@
+#ifndef PYPTO_SYNCED_TILE_DEFINED
+#define PYPTO_SYNCED_TILE_DEFINED
+#include <stdint.h>
+template<class Tile, uint32_t N> struct SyncedTile {
+    using PtoTile = Tile;
+    PtoTile tile;
+    int64_t mutex_ids[N];
+};
+#endif
+#ifndef PYPTO_MATMUL_CONFIG_VALUE_DEFINED
+#define PYPTO_MATMUL_CONFIG_VALUE_DEFINED
+__aicore__ inline uint64_t PtoMatmulConfigValue(const MatmulConfig& cfg)
+{
+    return cfg.Build();
+}
+#endif
+#include <pypto_tensor_wrapper.h>
+#include <pypto_dump.h>
+__aicore__ inline void kernel_impl_cube()
+{
+
+    using out_Type = SyncedTile<Tile<TileType::Mat, int8_t, 64, 64, BLayout::ColMajor, -1, -1, SLayout::RowMajor, 512, PadValue::Null, CompactMode::Normal>, 0>;
+    out_Type out{out_Type::PtoTile(64, 64), {}};
+    TASSIGN(out.tile, 0x0);
+    using acc_Type = SyncedTile<Tile<TileType::Mat, int32_t, 64, 64, BLayout::ColMajor, -1, -1, SLayout::RowMajor, 1024, PadValue::Null, CompactMode::Normal>, 0>;
+    acc_Type acc{acc_Type::PtoTile(64, 64), {}};
+    TASSIGN(acc.tile, 0x4000);
+    using lhs_Type = SyncedTile<Tile<TileType::Mat, half, 64, 64, BLayout::ColMajor, -1, -1, SLayout::RowMajor, 512, PadValue::Null, CompactMode::Normal>, 0>;
+    lhs_Type lhs{lhs_Type::PtoTile(64, 64), {}};
+    TASSIGN(lhs.tile, 0x8000);
+    using rhs_Type = SyncedTile<Tile<TileType::Right, half, 64, 64, BLayout::RowMajor, -1, -1, SLayout::ColMajor, 512, PadValue::Null, CompactMode::Normal>, 0>;
+    rhs_Type rhs{rhs_Type::PtoTile(64, 64), {}};
+    TASSIGN(rhs.tile, 0x0);
+    using scale_Type = SyncedTile<Tile<TileType::Scaling, int64_t, 1, 64, BLayout::RowMajor, -1, -1, SLayout::NoneBox, 512, PadValue::Null, CompactMode::Normal>, 0>;
+    scale_Type scale{scale_Type::PtoTile(1, 64), {}};
+    TASSIGN(scale.tile, 0x0);
+    {
+    MatmulMacroConfig acc_from_macro_cfg_0;
+    acc_from_macro_cfg_0.preQuantTileAddr = (uint64_t)scale.tile.data();
+    acc_from_macro_cfg_0.quantMode = MatmulQuantMode::VectorQuant;
+    SetMFpcFromConfig<half, MatmulPreQuant::ReqS8Vector>(MatmulPreRelu::NoRelu, acc_from_macro_cfg_0);
+    SetMQuantPre<int8_t>(0.0f);
+    MatmulConfig acc_from_cfg_0;
+    acc_from_cfg_0.initCtrl = false;
+    acc_from_cfg_0.preQuant = MatmulPreQuant::ReqS8Vector;
+    acc_from_cfg_0.sizeN = (uint16_t)rhs.tile.GetValidCol();
+    TMatmulCore<decltype(out.tile), decltype(lhs.tile), decltype(rhs.tile)>(out.tile.data(), lhs.tile.data(), rhs.tile.data(), (__cbuf__ int32_t*)GetCbufTilePtr(acc.tile.data()), 0, (uint16_t)lhs.tile.GetValidRow(), (uint16_t)lhs.tile.GetValidCol(), (uint16_t)rhs.tile.GetValidCol(), ::PtoMatmulConfigValue(acc_from_cfg_0));
+    }
+}

@@ -20,9 +20,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -42,6 +44,7 @@
 #include "ir/pipe.h"
 #include "ir/type.h"
 #include "pypto_pro/error.h"
+#include "tilefwk/platform.h"
 #include "tilefwk/tilefwk_error.h"
 
 namespace pypto {
@@ -1728,46 +1731,219 @@ static std::string MakeBlockOutSetValidShapeCodegenCCE(const ir::CallPtr& op, co
 }
 
 // ============================================================================
-// block.matmul  - args = [dst, left, right, optional bias]
-// Emits: TMATMUL[<AccPhase::Phase>](dst, left, right);
-//     or TMATMUL_BIAS[<AccPhase::Phase>](dst, left, right, bias);
+// Cube epilogue targets use Mat for A and C. INT32 partial sums and per-channel scaling
+// use the macro instructions. Conversion of a separate INT32 accumulator on
+// the final K slice requires TMatmulCore.
+// ============================================================================
+// Both isAcc and TMatmulCore need explicit tile types. NBuffer operands can be
+// subscript expressions, for which bisheng cannot use decltype directly.
+static std::string MatmulTileTypes(codegen::CCECodegen& codegen, const ir::CallPtr& op, const std::string& dst,
+                                   const std::string& left, const std::string& right)
+{
+    const size_t lhs = op->name_ == "block.matmul_acc" ? 2 : 1;
+    return TileTypeStringForTemplate(codegen, dst, op->args_[0]) + ", " +
+           TileTypeStringForTemplate(codegen, left, op->args_[lhs]) + ", " +
+           TileTypeStringForTemplate(codegen, right, op->args_[lhs + 1]);
+}
+
+// The configuration lives in a local block. Avoid shadowing any identifier in its
+// operand expressions, including NBuffer subscripts. Both AccFrom names share an index.
+static std::string MatmulConfigIndex(codegen::CCECodegen& codegen, std::initializer_list<std::string_view> operands)
+{
+    for (;;) {
+        const auto index = std::to_string(codegen.GetTileOffsetCounter());
+        const auto suffix = "_cfg_" + index;
+        if (std::none_of(operands.begin(), operands.end(),
+                         [&](std::string_view operand) { return operand.find(suffix) != std::string_view::npos; })) {
+            return index;
+        }
+    }
+}
+
+static void EmitMatmulMacroConfig(codegen::CCECodegen& codegen, const std::string& cfg, const std::string& quant)
+{
+    codegen.Emit("MatmulMacroConfig " + cfg + ";");
+    if (!quant.empty()) {
+        codegen.Emit(cfg + ".preQuantTileAddr = (uint64_t)" + quant + ".data();");
+        codegen.Emit(cfg + ".quantMode = MatmulQuantMode::VectorQuant;");
+    }
+}
+
+static void EmitMacroConfigMatmul(codegen::CCECodegen& codegen, const ir::CallPtr& op, const std::string& dst,
+                                  const std::string& left, const std::string& right, const std::string& quant,
+                                  const std::string& bias = "")
+{
+    const auto cfg = "matmul_cfg_" + MatmulConfigIndex(codegen, {dst, left, right, bias, quant});
+    // Pin the phase to disambiguate the config overload from the variadic WaitEvents overload.
+    const auto phase = op->HasKwarg("phase") ? static_cast<ir::AccPhase>(op->GetKwarg<int>("phase")) :
+                                               ir::AccPhase::Unspecified;
+    // An unscaled block.matmul macro writes INT32. A bias initializes the first slice even in Partial.
+    const bool accumulate = op->name_ == "block.matmul_acc" ||
+                            (bias.empty() && quant.empty() && phase == ir::AccPhase::Partial);
+    const auto types = accumulate ? MatmulTileTypes(codegen, op, dst, left, right) : "";
+    codegen.Emit("{");
+    EmitMatmulMacroConfig(codegen, cfg, quant);
+    EmitTemplated(codegen, "TMATMUL", {ir::EnumToString(phase), types, accumulate ? "true" : ""},
+                  {dst, left, right, bias, cfg});
+    codegen.Emit("}");
+}
+
+// ============================================================================
+// Without a scale tile the final K slice must use scalar pre-quantization.
+// Vector mode would read an uninitialized per-channel address.
+static std::string AccFromPreQuantCCE(ir::DataType out_dtype, bool vector)
+{
+    if (out_dtype == ir::DataType::FP16) {
+        return vector ? "MatmulPreQuant::DeqF16Vector" : "MatmulPreQuant::DeqF16Scalar";
+    }
+    if (out_dtype == ir::DataType::INT8) {
+        return vector ? "MatmulPreQuant::ReqS8Vector" : "MatmulPreQuant::ReqS8Scalar";
+    }
+    if (out_dtype == ir::DataType::INT16) {
+        return vector ? "MatmulPreQuant::DeqS16Vector" : "MatmulPreQuant::DeqS16Scalar";
+    }
+    return "MatmulPreQuant::NoQuant";
+}
+
+static void EmitAccFromMatmul(codegen::CCECodegen& codegen, const ir::CallPtr& op, const std::string& dst,
+                              const std::string& acc, const std::string& left, const std::string& right,
+                              const std::string& quant_operand)
+{
+    auto dst_type = ir::As<ir::TileType>(op->args_[0]->GetType());
+    auto left_type = ir::As<ir::TileType>(op->args_[2]->GetType());
+    PRO_CODEGEN_CHECK(npu::tile_fwk::InternalError::CODEGEN_INNER_ERROR, dst_type != nullptr && left_type != nullptr)
+        << "block.matmul_acc: AccFrom emission requires tile operands";
+    const std::string out_dtype = dst_type->dtype_.ToCTypeString();
+    const std::string lhs_dtype = left_type->dtype_.ToCTypeString();
+    const bool has_quant = !quant_operand.empty();
+    const auto pre_quant = AccFromPreQuantCCE(dst_type->dtype_, has_quant);
+    const auto idx = MatmulConfigIndex(codegen, {dst, acc, left, right, quant_operand});
+
+    codegen.RequireMatmulConfigValueHelper();
+    codegen.Emit("{");
+    if (has_quant) {
+        const std::string macro_cfg = "acc_from_macro_cfg_" + idx;
+        EmitMatmulMacroConfig(codegen, macro_cfg, quant_operand);
+        codegen.Emit("SetMFpcFromConfig<" + lhs_dtype + ", " + pre_quant + ">(MatmulPreRelu::NoRelu, " + macro_cfg +
+                     ");");
+    } else {
+        codegen.Emit("SetMFpcForFp16<" + out_dtype + ">();");
+    }
+    codegen.Emit("SetMQuantPre<" + out_dtype + ">(0.0f);");
+    const std::string cfg = "acc_from_cfg_" + idx;
+    codegen.Emit("MatmulConfig " + cfg + ";");
+    codegen.Emit(cfg + ".initCtrl = false;");
+    codegen.Emit(cfg + ".preQuant = " + pre_quant + ";");
+    codegen.Emit(cfg + ".sizeN = (uint16_t)" + right + ".GetValidCol();");
+    const auto types = MatmulTileTypes(codegen, op, dst, left, right);
+    const auto acc_ptr = "(__cbuf__ int32_t*)GetCbufTilePtr(" + acc + ".data())";
+    const auto dims = "(uint16_t)" + left + ".GetValidRow(), (uint16_t)" + left + ".GetValidCol(), (uint16_t)" + right +
+                      ".GetValidCol()";
+    codegen.Emit("TMatmulCore<" + types + ">(" + dst + ".data(), " + left + ".data(), " + right + ".data(), " +
+                 acc_ptr + ", 0, " + dims + ", ::PtoMatmulConfigValue(" + cfg + "));");
+    codegen.Emit("}");
+}
+
+// ============================================================================
+// block.matmul: (dst, left, right[, bias][, quant_pre])
 // ============================================================================
 static std::string MakeBlockOutMatmulCodegenCCE(const ir::CallPtr& op, codegen::CodegenBase& codegenBase)
 {
     auto& codegen = dynamic_cast<codegen::CCECodegen&>(codegenBase);
-    PRO_CODEGEN_CHECK(ExternalError::INVALID_ARGUMENT, op->args_.size() == 3 || op->args_.size() == 4)
-        << "block.matmul: expected 3 or 4 args (dst, left, right[, bias]), got " << op->args_.size();
-    std::string dst = cce::GetOperandAsCode(codegen, op->args_[0]);
-    std::string left = cce::GetOperandAsCode(codegen, op->args_[1]);
-    std::string right = cce::GetOperandAsCode(codegen, op->args_[2]);
+    const auto& args = op->args_;
+    PRO_CODEGEN_CHECK(ExternalError::INVALID_ARGUMENT, args.size() >= 3 && args.size() <= 5)
+        << "block.matmul: expected 3 to 5 args (dst, left, right[, bias][, quant_pre]), got " << args.size();
 
-    if (op->args_.size() == 4) {
-        std::string bias = cce::GetOperandAsCode(codegen, op->args_[3]);
-        EmitTemplated(codegen, "TMATMUL_BIAS", {GetAccPhaseCCE(op)}, {dst, left, right, bias});
-    } else {
-        EmitTemplated(codegen, "TMATMUL", {GetAccPhaseCCE(op)}, {dst, left, right});
+    const auto fourth = args.size() == 4 ? ir::As<ir::TileType>(args[3]->GetType()) : nullptr;
+    const bool has_quant = args.size() == 5 || (fourth && ir::GetTileMemSpace(fourth) == ir::MemorySpace::Scaling);
+    const bool has_bias = args.size() == 5 || (args.size() == 4 && !has_quant);
+    const bool supports_epilogue = npu::tile_fwk::SupportsCubeEpilogue(codegen.GetArch());
+    const auto dst_type = ir::As<ir::TileType>(args[0]->GetType());
+    const bool int32_sum = supports_epilogue && dst_type && dst_type->dtype_ == ir::DataType::INT32;
+    PRO_CODEGEN_CHECK(ExternalError::NOT_IMPLEMENTED_ERROR, !has_quant || supports_epilogue)
+        << "block.matmul: quant_pre requires Cube epilogue support on "
+        << npu::tile_fwk::NPUArchToString(codegen.GetArch());
+    PRO_CODEGEN_CHECK(ExternalError::INVALID_ARGUMENT, !has_quant || !int32_sum)
+        << "block.matmul: INT32 partial sums do not take quant_pre";
+
+    const auto dst = cce::GetOperandAsCode(codegen, args[0]);
+    const auto left = cce::GetOperandAsCode(codegen, args[1]);
+    const auto right = cce::GetOperandAsCode(codegen, args[2]);
+    const auto bias = has_bias ? cce::GetOperandAsCode(codegen, args[3]) : "";
+    if (has_quant || int32_sum) {
+        const auto quant = has_quant ? cce::GetOperandAsCode(codegen, args.back()) : "";
+        EmitMacroConfigMatmul(codegen, op, dst, left, right, quant, bias);
+        return "";
     }
+    if (!has_bias) {
+        EmitTemplated(codegen, "TMATMUL", {GetAccPhaseCCE(op)}, {dst, left, right});
+        return "";
+    }
+    // TODO: Move PtoMatmulConfigValue emission to the unified code generator (UCG).
+    if (supports_epilogue) {
+        PRO_CODEGEN_CHECK(ExternalError::NOT_IMPLEMENTED_ERROR,
+                          dst_type && fourth && dst_type->dtype_ == fourth->dtype_)
+            << "block.matmul on " << npu::tile_fwk::NPUArchToString(codegen.GetArch())
+            << " requires the bias tile dtype to match the destination tile dtype "
+               "unless the destination accumulator is int32";
+    }
+    EmitTemplated(codegen, "TMATMUL_BIAS", {GetAccPhaseCCE(op)}, {dst, left, right, bias});
     return "";
 }
 
-// block.matmul_acc  - args = [dst, acc, left, right]
+// block.matmul_acc  - args = [dst, acc, left, right] (+ optional quant_pre as args[4])
 // Emits: TMATMUL_ACC[<AccPhase::Phase>](dst, acc, left, right);
-static std::string MakeBlockOutMatmulAccCodegenCCE(const ir::CallPtr& op, codegen::CodegenBase& codegenBase)
+//        With quant_pre: TMATMUL<Phase, ..., isAcc=true>(dst, left, right, cfg);
+static std::string MakeBlockOutMatmulAccCodegenCCE(const ir::CallPtr& op, codegen::CodegenBase& codegen_base)
 {
-    auto& codegen = dynamic_cast<codegen::CCECodegen&>(codegenBase);
-    PRO_CODEGEN_CHECK(ExternalError::INVALID_ARGUMENT, op->args_.size() == 4)
-        << "block.matmul_acc: expected 4 args, got " << op->args_.size();
+    auto& codegen = dynamic_cast<codegen::CCECodegen&>(codegen_base);
+    const bool has_quant = op->args_.size() == 5;
+    PRO_CODEGEN_CHECK(ExternalError::INVALID_ARGUMENT, op->args_.size() == 4 || has_quant)
+        << "block.matmul_acc: expected 4 or 5 args, got " << op->args_.size();
     std::string dst = cce::GetOperandAsCode(codegen, op->args_[0]);
     std::string acc = cce::GetOperandAsCode(codegen, op->args_[1]);
     std::string left = cce::GetOperandAsCode(codegen, op->args_[2]);
     std::string right = cce::GetOperandAsCode(codegen, op->args_[3]);
 
-    // Get phase (unit-flag) — AccPhase template parameter for TMATMUL_ACC.
+    const bool supports_epilogue = npu::tile_fwk::SupportsCubeEpilogue(codegen.GetArch());
+    PRO_CODEGEN_CHECK(ExternalError::NOT_IMPLEMENTED_ERROR, !has_quant || supports_epilogue)
+        << "block.matmul_acc: quant_pre requires Cube epilogue support on "
+        << npu::tile_fwk::NPUArchToString(codegen.GetArch());
+    // TODO: Move PtoMatmulConfigValue emission to the unified code generator (UCG).
+    if (supports_epilogue) {
+        auto dst_type = ir::As<ir::TileType>(op->args_[0]->GetType());
+        auto acc_type = ir::As<ir::TileType>(op->args_[1]->GetType());
+        if (dst_type && dst_type->dtype_ == ir::DataType::INT32) {
+            PRO_CODEGEN_CHECK(ExternalError::NOT_IMPLEMENTED_ERROR,
+                              acc_type != nullptr && acc_type->dtype_ == ir::DataType::INT32 && !has_quant)
+                << "block.matmul_acc on " << npu::tile_fwk::NPUArchToString(codegen.GetArch())
+                << " with an int32 destination requires an int32 accumulator "
+                   "and does not take quant_pre";
+            EmitMacroConfigMatmul(codegen, op, dst, left, right, "");
+            return "";
+        }
+        // The final K slice can read a separate INT32 accumulator and convert it to the output dtype.
+        if (acc_type != nullptr && acc_type->dtype_ == ir::DataType::INT32) {
+            const std::string quant = has_quant ? cce::GetOperandAsCode(codegen, op->args_[4]) : "";
+            EmitAccFromMatmul(codegen, op, dst, acc, left, right, quant);
+            return "";
+        }
+        PRO_CODEGEN_CHECK(ExternalError::NOT_IMPLEMENTED_ERROR,
+                          dst_type != nullptr && acc_type != nullptr && dst_type->dtype_ == acc_type->dtype_)
+            << "block.matmul_acc on " << npu::tile_fwk::NPUArchToString(codegen.GetArch())
+            << " requires either an int32 accumulator (AccFrom) or an "
+               "accumulator whose dtype matches the destination";
+        if (has_quant) {
+            const auto quant = cce::GetOperandAsCode(codegen, op->args_[4]);
+            EmitMacroConfigMatmul(codegen, op, dst, left, right, quant);
+            return "";
+        }
+    }
+
     EmitTemplated(codegen, "TMATMUL_ACC", {GetAccPhaseCCE(op)}, {dst, acc, left, right});
     return "";
 }
 
-// ============================================================================
 // block.matmul_mx  - args = [dst, left, right, scale_a, scale_b, optional bias]
 // Emits: TMATMUL_MX_IMPL[<Phase>](dst, left, scale_a, right, scale_b[, bias]);
 //        Scale tiles are passed for compile-time type validation; mad_mx reads

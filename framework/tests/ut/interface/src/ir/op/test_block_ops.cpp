@@ -1171,6 +1171,37 @@ TEST_F(BlockOpsOutElemwiseTest, BlockMaximum_NonVecMemspace_Throws)
 
 class BlockOpsOutMatmulTest : public testing::Test {};
 
+TEST_F(BlockOpsOutMatmulTest, MatmulUsesTargetRegistrationAndFallsBackByName)
+{
+    using Arch = npu::tile_fwk::NPUArch;
+    auto& reg = OpRegistry::GetInstance();
+    for (const auto* name : {"block.matmul", "block.matmul_acc"}) {
+        EXPECT_TRUE(reg.HasArchVariant(name));
+        for (auto arch : npu::tile_fwk::kCubeEpilogueArchs) {
+            SCOPED_TRACE(npu::tile_fwk::NPUArchToString(arch));
+            EXPECT_NE(reg.GetOp(name, arch), reg.GetOp(name));
+            EXPECT_THROW(reg.Register(name, arch), npu::tile_fwk::Error);
+        }
+        EXPECT_EQ(reg.GetOp(name, Arch::DAV_3510), reg.GetOp(name));
+        EXPECT_EQ(reg.GetOp(name, Arch::DAV_9201), reg.GetOp(name));
+        EXPECT_THROW(reg.Register(name), npu::tile_fwk::Error);
+    }
+    EXPECT_FALSE(reg.HasArchVariant("block.matmul_mx"));
+    EXPECT_EQ(reg.GetOp("block.matmul_mx", Arch::DAV_5101), reg.GetOp("block.matmul_mx"));
+}
+
+TEST_F(BlockOpsOutMatmulTest, TargetOnlyRegistrationDoesNotLeakToOtherTargets)
+{
+    using Arch = npu::tile_fwk::NPUArch;
+    REGISTER_OP_WITH_ARCH("test.matmul_5101_only", Arch::DAV_5101);
+    auto& reg = OpRegistry::GetInstance();
+    EXPECT_TRUE(reg.HasArchVariant("test.matmul_5101_only"));
+    EXPECT_TRUE(reg.IsRegistered("test.matmul_5101_only", Arch::DAV_5101));
+    EXPECT_FALSE(reg.IsRegistered("test.matmul_5101_only", Arch::DAV_3510));
+    EXPECT_FALSE(reg.IsRegistered("test.matmul_5101_only"));
+    EXPECT_THROW((void)reg.GetEntry("test.matmul_5101_only", Arch::DAV_9201), npu::tile_fwk::Error);
+}
+
 TEST_F(BlockOpsOutMatmulTest, BlockMatmul_LhsRhsOut_ReturnsNone)
 {
     auto& reg = OpRegistry::GetInstance();
@@ -1189,6 +1220,40 @@ TEST_F(BlockOpsOutMatmulTest, BlockMatmulAcc_ReturnsNone)
                             MakeTileVar("l", {16, 32}, DataType::FP16), MakeTileVar("r", {32, 16}, DataType::FP16)},
                            Sp());
     EXPECT_NE(As<NoneType>(call->GetType()), nullptr);
+}
+
+TEST_F(BlockOpsOutMatmulTest, DirectDeductionChecksPhaseWithoutRegistryNormalization)
+{
+    const auto& deduce = OpRegistry::GetInstance().GetEntry("block.matmul").GetDeduceType();
+    const std::vector<ExprPtr> args{MakeTileVar("out", {16, 16}, DataType::FP32),
+                                    MakeTileVar("lhs", {16, 32}, DataType::FP16),
+                                    MakeTileVar("rhs", {32, 16}, DataType::FP16)};
+    EXPECT_NE(As<NoneType>(deduce(args, {{"phase", 1}})), nullptr);
+    EXPECT_THROW(deduce(args, {{"phase", 99}}), npu::tile_fwk::Error);
+    EXPECT_THROW(deduce(args, {{"phase", std::string("1")}}), npu::tile_fwk::Error);
+}
+
+TEST_F(BlockOpsOutMatmulTest, MxChecksPhaseBeforeNarrowing)
+{
+    auto& reg = OpRegistry::GetInstance();
+    const auto out = MakeTileVar("out", {64, 64}, DataType::FP32);
+    const auto lhs = MakeTileVar("lhs", {64, 64}, DataType::FP8E4M3FN);
+    const auto rhs = MakeTileVar("rhs", {64, 64}, DataType::FP8E5M2);
+    const auto sa = MakeTileVar("sa", {64, 2}, DataType::FP8E8M0);
+    const auto sb = MakeTileVar("sb", {2, 64}, DataType::FP8E8M0);
+    const std::vector<ExprPtr> init{out, lhs, rhs, sa, sb};
+    const std::vector<ExprPtr> update{out, out, lhs, rhs, sa, sb};
+    for (int phase : {0, 1, 2}) {
+        SCOPED_TRACE(phase);
+        EXPECT_NE(reg.Create("block.matmul_mx", init, {{"phase", phase}}, Sp()), nullptr);
+        EXPECT_NE(reg.Create("block.matmul_mx_acc", update, {{"phase", phase}}, Sp()), nullptr);
+    }
+    for (int64_t phase : {-1LL, 99LL, 0x100000001LL}) {
+        SCOPED_TRACE(phase);
+        const std::vector<std::pair<std::string, std::any>> kwargs{{"phase", phase}};
+        EXPECT_THROW(static_cast<void>(reg.Create("block.matmul_mx", init, kwargs, Sp())), npu::tile_fwk::Error);
+        EXPECT_THROW(static_cast<void>(reg.Create("block.matmul_mx_acc", update, kwargs, Sp())), npu::tile_fwk::Error);
+    }
 }
 
 TEST_F(BlockOpsOutMatmulTest, BlockMatmulMx_ReturnsNone)

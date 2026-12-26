@@ -62,6 +62,7 @@ REGISTER_OP("block.matmul")
                       [[maybe_unused]] const std::vector<std::pair<std::string, std::any>>& kwargs) {
         PRO_IR_CHECK(ExternalError::INVALID_ARGUMENT, args.size() == 0x3 || args.size() == 0x4)
             << "The operator block.matmul requires 3 or 4 arguments (out, lhs, rhs[, bias])";
+        ValidateMatmulPhase(kwargs, "block.matmul");
         CheckTileArg(args, 0, "block.matmul", {MemorySpace::Acc});
         CheckTileArg(args, 1, "block.matmul", {MemorySpace::Left});
         CheckTileArg(args, 2, "block.matmul", {MemorySpace::Right});
@@ -84,6 +85,7 @@ REGISTER_OP("block.matmul_acc")
                       [[maybe_unused]] const std::vector<std::pair<std::string, std::any>>& kwargs) {
         PRO_IR_CHECK(ExternalError::INVALID_ARGUMENT, args.size() == 0x4)
             << "The operator block.matmul_acc requires 4 arguments (out, acc, lhs, rhs)";
+        ValidateMatmulPhase(kwargs, "block.matmul_acc");
         CheckTileArg(args, 0, "block.matmul_acc", {MemorySpace::Acc});
         CheckTileArg(args, 1, "block.matmul_acc", {MemorySpace::Acc});
         CheckTileArg(args, 2, "block.matmul_acc", {MemorySpace::Left});
@@ -107,6 +109,7 @@ REGISTER_OP("block.matmul_mx")
         PRO_IR_CHECK(ExternalError::INVALID_ARGUMENT, args.size() == 0x5 || args.size() == 0x6)
             << "The operator block.matmul_mx requires 5 or 6 arguments "
                "(out, lhs, rhs, scale_a, scale_b[, bias])";
+        ValidateMatmulPhase(kwargs, "block.matmul_mx");
         CheckTileArg(args, 0, "block.matmul_mx", {MemorySpace::Acc});
         CheckTileArg(args, 1, "block.matmul_mx", {MemorySpace::Left});
         CheckTileArg(args, 2, "block.matmul_mx", {MemorySpace::Right});
@@ -133,6 +136,7 @@ REGISTER_OP("block.matmul_mx_acc")
                       [[maybe_unused]] const std::vector<std::pair<std::string, std::any>>& kwargs) {
         PRO_IR_CHECK(ExternalError::INVALID_ARGUMENT, args.size() == 0x6)
             << "The operator block.matmul_mx_acc requires 6 arguments (out, acc, lhs, rhs, scale_a, scale_b)";
+        ValidateMatmulPhase(kwargs, "block.matmul_mx_acc");
         CheckTileArg(args, 0, "block.matmul_mx_acc", {MemorySpace::Acc});
         CheckTileArg(args, 1, "block.matmul_mx_acc", {MemorySpace::Acc});
         CheckTileArg(args, 2, "block.matmul_mx_acc", {MemorySpace::Left});

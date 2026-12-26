@@ -11,6 +11,7 @@
 #include "gtest/gtest.h"
 
 #include <any>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -32,6 +33,7 @@
 #include "ir/memref.h"
 #include "ir/memory_space.h"
 #include "ir/op_attr_types.h"
+#include "ir/op_registry.h"
 #include "ir/program.h"
 #include "ir/scalar_expr.h"
 #include "ir/stmt.h"
@@ -667,6 +669,222 @@ TEST(BackendCCEBlockOutOps, MatmulBias)
         {{"phase", 2}});
     EXPECT_CONTAINS(RunCodegen("block.matmul", callFinal),
                     "TMATMUL_BIAS<AccPhase::Final>(dst.tile, left.tile, right.tile, bias.tile);");
+}
+
+class KirinMatmulTest : public testing::Test {
+protected:
+    using Arch = npu::tile_fwk::NPUArch;
+    using Space = ir::MemorySpace;
+    using Dtype = ir::DataType;
+
+    static ir::VarPtr Tile(const std::string& name, Space space, Dtype dtype, int64_t addr = 0)
+    {
+        const bool vector = space == Space::Bias || space == Space::Scaling;
+        ir::HardwareInfo hw;
+        if (!vector) {
+            const bool right = space == Space::Right;
+            hw.blayout = right ? ir::TileLayout::row_major : ir::TileLayout::col_major;
+            hw.slayout = right ? ir::TileLayout::col_major : ir::TileLayout::row_major;
+            hw.fractal = dtype == Dtype::INT32 || space == Space::Acc ? 1024 : 512;
+        }
+        auto memory = std::make_shared<const ir::MemRef>(space, MakeConstInt(addr), vector ? 512 : 16384);
+        return MakeVar(name, MakeTileType({vector ? 1 : 64, 64}, dtype, memory, hw));
+    }
+
+    static ir::CallPtr Call(const std::string& op, const std::vector<ir::ExprPtr>& args,
+                            ir::AccPhase phase = ir::AccPhase::Final, Arch arch = Arch::DAV_5101)
+    {
+        return ir::OpRegistry::GetInstance().Create(op, args, {{"phase", static_cast<int>(phase)}}, ir::Span::Unknown(),
+                                                    arch);
+    }
+
+    static std::string Emit(const ir::CallPtr& op, Arch arch = Arch::DAV_5101)
+    {
+        TestableCCECodegen codegen(ir::SectionKind::Cube, arch);
+        auto info = BackendCCE::Instance().GetOpInfo(op->name_);
+        EXPECT_NE(info, nullptr);
+        if (info) {
+            EXPECT_EQ(info->pipe, ir::PipeType::M);
+            info->codegenFunc(op, codegen);
+        }
+        return codegen.GetEmittedCode();
+    }
+
+    ir::VarPtr dst = Tile("dst", Space::Mat, Dtype::FP16);
+    ir::VarPtr acc = Tile("acc", Space::Mat, Dtype::INT32, 0x4000);
+    ir::VarPtr lhs = Tile("lhs", Space::Mat, Dtype::FP16, 0x8000);
+    ir::VarPtr rhs = Tile("rhs", Space::Right, Dtype::FP16);
+    ir::VarPtr bias = Tile("bias", Space::Bias, Dtype::FP16);
+    ir::VarPtr scale = Tile("scale", Space::Scaling, Dtype::INT64);
+};
+
+TEST_F(KirinMatmulTest, DistinguishesBiasAndScaling)
+{
+    const auto int8Lhs = Tile("lhs", Space::Mat, Dtype::INT8, 0x8000);
+    const auto int8Rhs = Tile("rhs", Space::Right, Dtype::INT8);
+    const auto left = Tile("left", Space::Left, Dtype::FP16);
+    const auto golden = ReadCodegenGolden("kirin_matmul_scale.pypto.cce");
+    for (auto arch : npu::tile_fwk::kCubeEpilogueArchs) {
+        SCOPED_TRACE(npu::tile_fwk::NPUArchToString(arch));
+        ASSERT_TRUE(npu::tile_fwk::SupportsCubeEpilogue(arch));
+        auto generate = [arch](const std::string& name, const std::vector<ir::ExprPtr>& args) {
+            return Emit(Call(name, args, ir::AccPhase::Final, arch), arch);
+        };
+        std::string generated;
+        AppendCodegenSection(generated, "bias", generate("block.matmul", {dst, lhs, rhs, bias}));
+        AppendCodegenSection(generated, "scale", generate("block.matmul", {dst, int8Lhs, int8Rhs, scale}));
+        AppendCodegenSection(generated, "bias and scale",
+                             generate("block.matmul", {dst, int8Lhs, int8Rhs, bias, scale}));
+        AppendCodegenSection(generated, "in-place scale",
+                             generate("block.matmul_acc", {dst, dst, int8Lhs, int8Rhs, scale}));
+        EXPECT_EQ(generated, golden);
+        EXPECT_THROW(Call("block.matmul", {dst, left, rhs}, ir::AccPhase::Final, arch), npu::tile_fwk::Error);
+    }
+}
+
+TEST_F(KirinMatmulTest, Int32AccumulatorPhases)
+{
+    auto addend = Tile("addend", Space::Bias, Dtype::INT32);
+    std::string generated;
+    AppendCodegenSection(generated, "bias", Emit(Call("block.matmul", {acc, lhs, rhs, addend})));
+    AppendCodegenSection(generated, "bias on first slice",
+                         Emit(Call("block.matmul", {acc, lhs, rhs, addend}, ir::AccPhase::Partial)));
+    const auto partial = Emit(Call("block.matmul", {acc, lhs, rhs}, ir::AccPhase::Partial));
+    EXPECT_EQ(partial, Emit(Call("block.matmul_acc", {acc, acc, lhs, rhs}, ir::AccPhase::Partial)));
+    AppendCodegenSection(generated, "initial write", Emit(Call("block.matmul", {acc, lhs, rhs})));
+    AppendCodegenSection(generated, "partial sum", partial);
+    AppendCodegenSection(generated, "scalar output", Emit(Call("block.matmul_acc", {dst, acc, lhs, rhs})));
+    EXPECT_EQ(generated, ReadCodegenGolden("kirin_matmul_int32.pypto.cce"));
+}
+
+TEST_F(KirinMatmulTest, AccFromHelperIsScopedToOneKernel)
+{
+    codegen::CCECodegen codegen(ir::SectionKind::Cube);
+    auto generate = [&](const ir::CallPtr& call) {
+        std::vector<ir::StmtPtr> stmts;
+        for (const auto& arg : call->args_) {
+            stmts.push_back(MakeTileAssign(ir::As<ir::Var>(arg)));
+        }
+        stmts.push_back(std::make_shared<const ir::AssignStmt>(std::vector<ir::VarPtr>{}, call, ir::Span::Unknown()));
+        auto program = MakeProgram(std::make_shared<const ir::SeqStmts>(stmts, ir::Span::Unknown()));
+        return codegen.GenerateSingle(program, Arch::DAV_5101);
+    };
+    auto out = Tile("out", Space::Mat, Dtype::INT8);
+    auto converted = generate(Call("block.matmul_acc", {out, acc, lhs, rhs, scale}));
+    EXPECT_EQ(converted, ReadCodegenGolden("kirin_matmul_acc_from.pypto.cce"));
+    auto plain = generate(Call("block.matmul", {dst, lhs, rhs}));
+    EXPECT_EQ(plain, ReadCodegenGolden("kirin_matmul_plain.pypto.cce"));
+}
+
+TEST_F(KirinMatmulTest, RejectsInvalidPhaseBeforeNarrowing)
+{
+    // The last value would become Partial if narrowed to int before validation.
+    for (int64_t phase : {-1LL, 99LL, 0x100000001LL}) {
+        SCOPED_TRACE(phase);
+        const std::vector<std::pair<std::string, std::any>> kwargs{{"phase", phase}};
+        auto& registry = ir::OpRegistry::GetInstance();
+        EXPECT_THROW(static_cast<void>(
+                         registry.Create("block.matmul", {acc, lhs, rhs}, kwargs, ir::Span::Unknown(), Arch::DAV_5101)),
+                     npu::tile_fwk::Error);
+        EXPECT_THROW(static_cast<void>(registry.Create("block.matmul_acc", {acc, acc, lhs, rhs}, kwargs,
+                                                       ir::Span::Unknown(), Arch::DAV_5101)),
+                     npu::tile_fwk::Error);
+    }
+}
+
+TEST_F(KirinMatmulTest, DefaultPhaseSelectsConfigOverload)
+{
+    auto& registry = ir::OpRegistry::GetInstance();
+    const auto init = registry.Create("block.matmul", {acc, lhs, rhs}, ir::Span::Unknown(), Arch::DAV_5101);
+    const auto update = registry.Create("block.matmul_acc", {acc, acc, lhs, rhs}, ir::Span::Unknown(), Arch::DAV_5101);
+    std::string generated;
+    AppendCodegenSection(generated, "init", Emit(init));
+    AppendCodegenSection(generated, "acc", Emit(update));
+    EXPECT_EQ(generated, ReadCodegenGolden("kirin_matmul_default_phase.pypto.cce"));
+    EXPECT_EQ(Emit(init), Emit(Call("block.matmul", {acc, lhs, rhs}, ir::AccPhase::Unspecified)));
+    EXPECT_EQ(Emit(update), Emit(Call("block.matmul_acc", {acc, acc, lhs, rhs}, ir::AccPhase::Unspecified)));
+}
+
+TEST_F(KirinMatmulTest, ConfigNamesDoNotHideOperands)
+{
+    auto out = Tile("out", Space::Mat, Dtype::INT8);
+    auto quant = Tile("matmul_cfg_0", Space::Scaling, Dtype::INT64);
+    auto source = Tile("acc_from_cfg_0", Space::Mat, Dtype::INT32, 0x4000);
+    auto scale1 = Tile("acc_from_macro_cfg_1", Space::Scaling, Dtype::INT64);
+    auto helper = Tile("PtoMatmulConfigValue", Space::Mat, Dtype::INT32, 0x4000);
+    std::string generated;
+    AppendCodegenSection(generated, "scale", Emit(Call("block.matmul", {out, lhs, rhs, quant})));
+    AppendCodegenSection(generated, "two conflicts", Emit(Call("block.matmul_acc", {out, source, lhs, rhs, scale1})));
+    AppendCodegenSection(generated, "helper", Emit(Call("block.matmul_acc", {dst, helper, lhs, rhs})));
+    EXPECT_EQ(generated, ReadCodegenGolden("kirin_matmul_names.pypto.cce"));
+}
+
+TEST_F(KirinMatmulTest, IndexedTileUsesConcreteTypeAndPreservesCursor)
+{
+    TestableCCECodegen codegen(ir::SectionKind::Cube, Arch::DAV_5101);
+    codegen.RegisterVar(lhs, "tiles[matmul_cfg_0 % 2]");
+    const auto call = Call("block.matmul_acc", {acc, acc, lhs, rhs}, ir::AccPhase::Partial);
+    const auto* info = BackendCCE::Instance().GetOpInfo(call->name_);
+    ASSERT_NE(info, nullptr);
+    info->codegenFunc(call, codegen);
+    EXPECT_EQ(codegen.GetEmittedCode(), ReadCodegenGolden("kirin_matmul_indexed.pypto.cce"));
+}
+
+TEST_F(KirinMatmulTest, RejectsInvalidOptionalOperands)
+{
+    EXPECT_THROW(Call("block.matmul", {dst, lhs}), npu::tile_fwk::Error);
+    EXPECT_THROW(Call("block.matmul", {dst, lhs, rhs, lhs}), npu::tile_fwk::Error);
+    EXPECT_THROW(Call("block.matmul", {dst, lhs, rhs, scale, bias}), npu::tile_fwk::Error);
+    EXPECT_THROW(Call("block.matmul", {dst, lhs, rhs, scale, scale}), npu::tile_fwk::Error);
+    EXPECT_THROW(Call("block.matmul", {dst, lhs, rhs, bias, bias}), npu::tile_fwk::Error);
+    EXPECT_THROW(Call("block.matmul", {dst, lhs, rhs, bias, scale, scale}), npu::tile_fwk::Error);
+}
+
+TEST_F(KirinMatmulTest, RejectsInvalidQuantOperands)
+{
+    EXPECT_THROW(Call("block.matmul_acc", {dst, dst, lhs, rhs, bias}), npu::tile_fwk::Error);
+    auto addend = Tile("addend", Space::Bias, Dtype::INT32);
+    // The IR accepts these operand spaces. Only target-specific lowering rejects the combination.
+    const auto plain = Call("block.matmul", {acc, lhs, rhs, scale});
+    const auto biased = Call("block.matmul", {acc, lhs, rhs, addend, scale});
+    const auto update = Call("block.matmul_acc", {acc, acc, lhs, rhs, scale});
+    EXPECT_THROW(Emit(plain), npu::tile_fwk::Error);
+    EXPECT_THROW(Emit(biased), npu::tile_fwk::Error);
+    EXPECT_THROW(Emit(update), npu::tile_fwk::Error);
+}
+
+TEST_F(KirinMatmulTest, OtherTargetsKeepBiasAndRejectScaling)
+{
+    auto out = Tile("out", Space::Acc, Dtype::FP32);
+    auto left = Tile("left", Space::Left, Dtype::FP16);
+    auto addend = Tile("addend", Space::Bias, Dtype::FP32);
+    auto sum = Tile("sum", Space::Acc, Dtype::INT32);
+    auto int8_lhs = Tile("int8_lhs", Space::Left, Dtype::INT8);
+    auto int8_rhs = Tile("int8_rhs", Space::Right, Dtype::INT8);
+    // Keep the lowering guard covered even for calls built for another target.
+    const auto scaled = Call("block.matmul", {dst, lhs, rhs, scale});
+    const auto update = Call("block.matmul_acc", {dst, acc, lhs, rhs, scale});
+    const auto biased = Call("block.matmul", {dst, lhs, rhs, bias, scale});
+    for (auto arch : {Arch::DAV_3510, Arch::DAV_9201}) {
+        auto create = [arch](const std::string& name, const std::vector<ir::ExprPtr>& args) {
+            return ir::OpRegistry::GetInstance().Create(name, args, {{"phase", static_cast<int>(ir::AccPhase::Final)}},
+                                                        ir::Span::Unknown(), arch);
+        };
+        EXPECT_THROW(create("block.matmul", {out, left, rhs, scale}), npu::tile_fwk::Error);
+        EXPECT_THROW(create("block.matmul", {out, left, rhs, addend, scale}), npu::tile_fwk::Error);
+        EXPECT_THROW(create("block.matmul_acc", {out, out, left, rhs, scale}), npu::tile_fwk::Error);
+        EXPECT_THROW(create("block.matmul_acc", {out, acc, left, rhs}), npu::tile_fwk::Error);
+        std::string generated;
+        AppendCodegenSection(generated, "bias", Emit(create("block.matmul", {out, left, rhs, addend}), arch));
+        AppendCodegenSection(generated, "acc", Emit(create("block.matmul_acc", {out, out, left, rhs}), arch));
+        AppendCodegenSection(generated, "int32 init", Emit(create("block.matmul", {sum, int8_lhs, int8_rhs}), arch));
+        AppendCodegenSection(generated, "int32 acc",
+                             Emit(create("block.matmul_acc", {sum, sum, int8_lhs, int8_rhs}), arch));
+        EXPECT_EQ(generated, ReadCodegenGolden("kirin_matmul_legacy.pypto.cce"));
+        EXPECT_THROW(Emit(scaled, arch), npu::tile_fwk::Error);
+        EXPECT_THROW(Emit(update, arch), npu::tile_fwk::Error);
+        EXPECT_THROW(Emit(biased, arch), npu::tile_fwk::Error);
+    }
 }
 
 TEST(BackendCCEBlockOutOps, MatmulMx)

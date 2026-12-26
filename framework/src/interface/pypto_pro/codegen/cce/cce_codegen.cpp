@@ -747,6 +747,7 @@ std::string CCECodegen::GenerateSingle(const ir::ProgramPtr& inputProgram, npu::
     needsScalarHelpers_ = false;
     needsSanitizerHeader_ = false;
     currentKernelType_ = ir::FunctionType::OPAQUE;
+    needsMatmulConfigValueHelper_ = false;
     arch_ = arch;
     PRO_CODEGEN_CHECK(ExternalError::INVALID_VAL, arch_ != npu::tile_fwk::NPUArch::DAV_UNKNOWN)
         << "unknown arch '" << npu::tile_fwk::NPUArchToString(arch_) << "'";
@@ -892,6 +893,17 @@ std::string CCECodegen::GenerateSingle(const ir::ProgramPtr& inputProgram, npu::
     emitter_.EmitLine("    int64_t mutex_ids[N];");
     emitter_.EmitLine("};");
     emitter_.EmitLine("#endif");
+    // TODO: Move PtoMatmulConfigValue emission to the unified code generator (UCG).
+    if (needsMatmulConfigValueHelper_) {
+        // The DAV_5101 AccFrom path needs an aicore wrapper for the host constexpr Build().
+        emitter_.EmitLine("#ifndef PYPTO_MATMUL_CONFIG_VALUE_DEFINED");
+        emitter_.EmitLine("#define PYPTO_MATMUL_CONFIG_VALUE_DEFINED");
+        emitter_.EmitLine("__aicore__ inline uint64_t PtoMatmulConfigValue(const MatmulConfig& cfg)");
+        emitter_.EmitLine("{");
+        emitter_.EmitLine("    return cfg.Build();");
+        emitter_.EmitLine("}");
+        emitter_.EmitLine("#endif");
+    }
     EmitNewStructTypes();
     EmitStructTypes();
     if (!tilingHeaders_.empty() && !directTilingRead_) {

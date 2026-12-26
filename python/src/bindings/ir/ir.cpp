@@ -876,6 +876,15 @@ void BindOp(py::module_& ir)
             "Pipeline type (optional)");
 }
 
+// The JIT target can differ from the host SoC and change between compilations.
+static OpRegistry::Arch GetOpArch(const std::string& opName)
+{
+    if (!OpRegistry::GetInstance().HasArchVariant(opName)) {
+        return OpRegistry::Arch::DAV_UNKNOWN;
+    }
+    return py::module_::import("pypto_pro.runtime.jit").attr("get_current_arch")().cast<OpRegistry::Arch>();
+}
+
 void BindTypeClass(py::module_& ir)
 {
     // Type - abstract base, const shared_ptr
@@ -1076,7 +1085,7 @@ void BindTypeClass(py::module_& ir)
     ir.def(
         "create_op_call",
         [](const std::string& opName, const std::vector<ExprPtr>& args, const Span& span) {
-            return OpRegistry::GetInstance().Create(opName, args, span);
+            return OpRegistry::GetInstance().Create(opName, args, span, GetOpArch(opName));
         },
         py::arg("op_name"), py::arg("args"), py::arg("span"), "Create a Call expression (backward compatibility)");
 
@@ -1085,18 +1094,19 @@ void BindTypeClass(py::module_& ir)
         [](const std::string& opName, const std::vector<ExprPtr>& args, const py::dict& kwargsDict, const Span& span) {
             // Convert Python dict to C++ vector<pair<string, any>> to preserve order
             auto kwargs = ConvertKwargsDict(kwargsDict);
-            return OpRegistry::GetInstance().Create(opName, args, kwargs, span);
+            return OpRegistry::GetInstance().Create(opName, args, kwargs, span, GetOpArch(opName));
         },
         py::arg("op_name"), py::arg("args"), py::arg("kwargs"), py::arg("span"),
         "Create a Call expression with args and kwargs");
 
     ir.def(
-        "is_op_registered", [](const std::string& opName) { return OpRegistry::GetInstance().IsRegistered(opName); },
+        "is_op_registered",
+        [](const std::string& opName) { return OpRegistry::GetInstance().IsRegistered(opName, GetOpArch(opName)); },
         py::arg("op_name"), "Check if an operator is registered");
 
     ir.def(
-        "get_op", [](const std::string& opName) { return OpRegistry::GetInstance().GetOp(opName); }, py::arg("op_name"),
-        "Get an operator instance by name");
+        "get_op", [](const std::string& opName) { return OpRegistry::GetInstance().GetOp(opName, GetOpArch(opName)); },
+        py::arg("op_name"), "Get an operator instance by name");
 }
 
 void BindExpr(py::module_& ir)

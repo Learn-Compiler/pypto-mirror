@@ -37,6 +37,7 @@
 #include "ir/span.h"
 #include "ir/type.h"
 #include "pypto_pro/error.h"
+#include "tilefwk/platform.h"
 #include "tilefwk/tilefwk_error.h"
 
 namespace pypto {
@@ -355,6 +356,8 @@ private:
  */
 class OpRegistry {
 public:
+    using Arch = npu::tile_fwk::NPUArch;
+
     // Disable copy and move
     OpRegistry(const OpRegistry&) = delete;
     OpRegistry& operator=(const OpRegistry&) = delete;
@@ -375,9 +378,10 @@ public:
      * the fluent API (set_description, add_argument, f_deduce_type, etc.).
      *
      * \param opName Name of the operator (e.g., "block.add", "block.mul")
-     * \throws ValueError if operator is already registered
+     * \param arch Target architecture, or DAV_UNKNOWN for the default implementation
+     * \throws ValueError if the same name and architecture are already registered
      */
-    OpRegistryEntry& Register(const std::string& opName);
+    OpRegistryEntry& Register(const std::string& opName, Arch arch = Arch::DAV_UNKNOWN);
 
     /**
      * \brief Create a Call expression for a registered operator
@@ -388,10 +392,12 @@ public:
      * \param opName Name of the operator to call
      * \param args Arguments to pass to the operator
      * \param span Source location information
+     * \param arch Look up the target implementation first, then the default
      * \return Shared pointer to Call expression with deduced type
      * \throws pypto::ValueError if operator not found or argument count invalid
      */
-    [[nodiscard]] CallPtr Create(const std::string& opName, const std::vector<ExprPtr>& args, Span span) const;
+    [[nodiscard]] CallPtr Create(const std::string& opName, const std::vector<ExprPtr>& args, Span span,
+                                 Arch arch = Arch::DAV_UNKNOWN) const;
 
     /**
      * \brief Create a Call expression with kwargs for a registered operator
@@ -403,46 +409,60 @@ public:
      * \param args Positional Expr arguments
      * \param kwargs Keyword arguments (metadata)
      * \param span Source location information
+     * \param arch Look up the target implementation first, then the default
      * \return Shared pointer to Call expression with deduced type
      * \throws ValueError if operator not found or invalid arguments
      */
     [[nodiscard]] CallPtr Create(const std::string& opName, const std::vector<ExprPtr>& args,
-                                 const std::vector<std::pair<std::string, std::any>>& kwargs, Span span) const;
+                                 const std::vector<std::pair<std::string, std::any>>& kwargs, Span span,
+                                 Arch arch = Arch::DAV_UNKNOWN) const;
 
     /**
      * \brief Check if an operator is registered
      *
      * \param opName Name of the operator
+     * \param arch Target architecture
      * \return true if the operator is registered
      */
-    [[nodiscard]] bool IsRegistered(const std::string& opName) const
+    [[nodiscard]] bool IsRegistered(const std::string& opName, Arch arch = Arch::DAV_UNKNOWN) const
     {
-        return registry_.find(opName) != registry_.end();
+        return FindEntry(opName, arch) != nullptr;
+    }
+
+    /// Callers that obtain the compilation target lazily can skip it for common operators.
+    [[nodiscard]] bool HasArchVariant(const std::string& opName) const
+    {
+        const auto it = registry_.find(opName);
+        return it != registry_.end() && (it->second.size() > 1 || it->second.count(Arch::DAV_UNKNOWN) == 0);
     }
 
     /**
      * \brief Get the operator registry entry by name
      *
      * \param opName Name of the operator
+     * \param arch Target architecture
      * \return Const reference to the operator registry entry
      * \throws ValueError if operator not found
      */
-    [[nodiscard]] const OpRegistryEntry& GetEntry(const std::string& opName) const;
+    [[nodiscard]] const OpRegistryEntry& GetEntry(const std::string& opName, Arch arch = Arch::DAV_UNKNOWN) const;
 
     /**
      * \brief Get the operator instance by name
      *
      * \param opName Name of the operator
+     * \param arch Target architecture
      * \return Shared pointer to the operator instance
      * \throws ValueError if operator not found
      */
-    [[nodiscard]] OpPtr GetOp(const std::string& opName) const;
+    [[nodiscard]] OpPtr GetOp(const std::string& opName, Arch arch = Arch::DAV_UNKNOWN) const;
 
 private:
     OpRegistry() = default;
     ~OpRegistry() = default;
 
-    std::unordered_map<std::string, OpRegistryEntry> registry_;
+    const OpRegistryEntry* FindEntry(const std::string& opName, Arch arch) const;
+
+    std::unordered_map<std::string, std::unordered_map<Arch, OpRegistryEntry>> registry_;
 };
 
 /**
@@ -464,15 +484,17 @@ void ValidateKwargs(const std::vector<std::pair<std::string, std::any>>& kwargs,
 /**
  * \brief Helper macro for operator registration
  *
- * Use this macro to register operators in initialization code:
+ * Register a default implementation or specialize the same name for one compilation target.
  * @code
- * REGISTER_OP("TensorAdd");
- * REGISTER_OP("TensorAdd");
+ * REGISTER_OP("block.matmul");
+ * REGISTER_OP_WITH_ARCH("block.matmul", npu::tile_fwk::NPUArch::DAV_5101);
  * @endcode
  */
-#define REGISTER_OP(OpName)                                                              \
+#define REGISTER_OP_WITH_ARCH(...)                                                       \
     static PYPTO_STR_CONCAT(PYPTO_UNUSED ::pypto::ir::OpRegistryEntry& OpRegistryEntry_, \
-                            __COUNTER__) = ::pypto::ir::OpRegistry::GetInstance().Register(OpName)
+                            __COUNTER__) = ::pypto::ir::OpRegistry::GetInstance().Register(__VA_ARGS__)
+
+#define REGISTER_OP(OpName) REGISTER_OP_WITH_ARCH(OpName)
 
 } // namespace ir
 } // namespace pypto

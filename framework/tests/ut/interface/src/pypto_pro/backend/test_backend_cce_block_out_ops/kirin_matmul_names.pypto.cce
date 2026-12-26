@@ -1,0 +1,30 @@
+// scale
+{
+MatmulMacroConfig matmul_cfg_1;
+matmul_cfg_1.preQuantTileAddr = (uint64_t)matmul_cfg_0.tile.data();
+matmul_cfg_1.quantMode = MatmulQuantMode::VectorQuant;
+TMATMUL<AccPhase::Final>(out.tile, lhs.tile, rhs.tile, matmul_cfg_1);
+}
+// two conflicts
+{
+MatmulMacroConfig acc_from_macro_cfg_2;
+acc_from_macro_cfg_2.preQuantTileAddr = (uint64_t)acc_from_macro_cfg_1.tile.data();
+acc_from_macro_cfg_2.quantMode = MatmulQuantMode::VectorQuant;
+SetMFpcFromConfig<half, MatmulPreQuant::ReqS8Vector>(MatmulPreRelu::NoRelu, acc_from_macro_cfg_2);
+SetMQuantPre<int8_t>(0.0f);
+MatmulConfig acc_from_cfg_2;
+acc_from_cfg_2.initCtrl = false;
+acc_from_cfg_2.preQuant = MatmulPreQuant::ReqS8Vector;
+acc_from_cfg_2.sizeN = (uint16_t)rhs.tile.GetValidCol();
+TMatmulCore<decltype(out.tile), decltype(lhs.tile), decltype(rhs.tile)>(out.tile.data(), lhs.tile.data(), rhs.tile.data(), (__cbuf__ int32_t*)GetCbufTilePtr(acc_from_cfg_0.tile.data()), 0, (uint16_t)lhs.tile.GetValidRow(), (uint16_t)lhs.tile.GetValidCol(), (uint16_t)rhs.tile.GetValidCol(), ::PtoMatmulConfigValue(acc_from_cfg_2));
+}
+// helper
+{
+SetMFpcForFp16<half>();
+SetMQuantPre<half>(0.0f);
+MatmulConfig acc_from_cfg_0;
+acc_from_cfg_0.initCtrl = false;
+acc_from_cfg_0.preQuant = MatmulPreQuant::DeqF16Scalar;
+acc_from_cfg_0.sizeN = (uint16_t)rhs.tile.GetValidCol();
+TMatmulCore<decltype(dst.tile), decltype(lhs.tile), decltype(rhs.tile)>(dst.tile.data(), lhs.tile.data(), rhs.tile.data(), (__cbuf__ int32_t*)GetCbufTilePtr(PtoMatmulConfigValue.tile.data()), 0, (uint16_t)lhs.tile.GetValidRow(), (uint16_t)lhs.tile.GetValidCol(), (uint16_t)rhs.tile.GetValidCol(), ::PtoMatmulConfigValue(acc_from_cfg_0));
+}

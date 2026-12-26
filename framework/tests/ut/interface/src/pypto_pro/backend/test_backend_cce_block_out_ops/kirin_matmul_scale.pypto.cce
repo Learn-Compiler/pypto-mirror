@@ -1,0 +1,23 @@
+// bias
+TMATMUL_BIAS<AccPhase::Final>(dst.tile, lhs.tile, rhs.tile, bias.tile);
+// scale
+{
+MatmulMacroConfig matmul_cfg_0;
+matmul_cfg_0.preQuantTileAddr = (uint64_t)scale.tile.data();
+matmul_cfg_0.quantMode = MatmulQuantMode::VectorQuant;
+TMATMUL<AccPhase::Final>(dst.tile, lhs.tile, rhs.tile, matmul_cfg_0);
+}
+// bias and scale
+{
+MatmulMacroConfig matmul_cfg_0;
+matmul_cfg_0.preQuantTileAddr = (uint64_t)scale.tile.data();
+matmul_cfg_0.quantMode = MatmulQuantMode::VectorQuant;
+TMATMUL<AccPhase::Final>(dst.tile, lhs.tile, rhs.tile, bias.tile, matmul_cfg_0);
+}
+// in-place scale
+{
+MatmulMacroConfig matmul_cfg_0;
+matmul_cfg_0.preQuantTileAddr = (uint64_t)scale.tile.data();
+matmul_cfg_0.quantMode = MatmulQuantMode::VectorQuant;
+TMATMUL<AccPhase::Final, decltype(dst.tile), decltype(lhs.tile), decltype(rhs.tile), true>(dst.tile, lhs.tile, rhs.tile, matmul_cfg_0);
+}
