@@ -37,9 +37,9 @@ struct RawEndpoints {
 };
 
 namespace {
-constexpr uint32_t kNotifyNum = 3;             // notify slots per channel, same as DeepEP/HCCL
-constexpr uint8_t kUbMemPathModeMultiPath = 2; // HCOMM ubMemAttr.pathMode: 2 = force multi-path
-constexpr int64_t kMinRegionBytes = 32;        // engine write granularity; region sizes must be a multiple
+constexpr uint32_t kNotifyNum = 3;        // notify slots per channel, same as DeepEP/HCCL
+constexpr uint8_t kUbMemPathModeAuto = 0; // HCOMM ubMemAttr.pathMode: 0 = prefer single path, multi-path fallback
+constexpr int64_t kMinRegionBytes = 32;   // engine write granularity; region sizes must be a multiple
 
 // The public topology enums are exported to Python with the HCOMM wire codes; fail the
 // build if the vendor headers ever disagree.
@@ -83,7 +83,7 @@ HcclChannelDesc MakeChannelDesc(uint32_t remoteRank, ::CommProtocol protocol, co
     desc.memHandles = const_cast<HcclMemHandle*>(memHandles.data());
     desc.memHandleNum = static_cast<uint32_t>(memHandles.size());
     if (protocol == COMM_PROTOCOL_UB_MEM) {
-        desc.ubMemAttr.pathMode = kUbMemPathModeMultiPath;
+        desc.ubMemAttr.pathMode = kUbMemPathModeAuto;
     }
     return desc;
 }
