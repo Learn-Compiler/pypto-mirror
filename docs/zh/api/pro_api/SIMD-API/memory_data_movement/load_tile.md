@@ -2,6 +2,9 @@
 
 ## 产品支持情况
 
+<!-- npu="960" id5 -->
+- Ascend 960DT系列产品：支持
+<!-- end id5 -->
 <!-- npu="950" id1 -->
 - Ascend 950PR&950DT系列产品：支持
 <!-- end id1 -->
@@ -41,7 +44,7 @@ pypto_pro.language.load_tile(
 | dst_tile | 输出 | 目的操作数，Tile类型，存储空间为L1 Buffer或UB，首地址必须按32字节对齐。接口按照该Tile的valid_shape搬运数据；支持的数据类型和分形组合详见[约束说明](#约束说明)。 |
 | src_tensor | 输入 | 源操作数，Tensor类型，存储空间为GM。支持的数据类型和分形组合详见[约束说明](#约束说明)。 |
 | tile_offsets | 输入 | 表示源Tensor各维度的Tile块编号，整数序列（列表或元组），每项可为整型常量或运行时整型标量表达式，长度须与源Tensor的维数相同。<br>- 不支持负数。<br>- order选中的维度按Tile块编号寻址，对应编号乘以目的操作数的Tile中对应维度的大小后得到绝对元素坐标。<br>- order未选中的维度按绝对元素坐标寻址。<br>- 换算后的绝对元素坐标必须位于源操作数的shape范围内；可通过pypto_pro.language.set_validshape设置有效形状，保证有效搬运范围不超过源操作数的shape范围。 |
-| order | 输入 | 可选，维度映射，长度为2的编译期整数列表，指定目的操作数的Tile各维度对应的源操作数的Tensor维度索引。<br>- 两个维度索引必须互不重复且位于源操作数的Tensor维度范围内。<br>- 升序表示不转置，例如order=[0, 1]。<br>- 降序表示转置，例如order=[1, 0]，源操作数的Tensor分形描述由ND转为DN。<br>- 不配置时，指定源操作数的Tensor最后两维，且不转置。<br>- 搬运MX矩阵乘量化系数时，order中不能选择源操作数的Tensor最后一维；不设置order时，默认为除源操作数的Tensor最后一维外的最后两个维度。<br>- 当Tensor为1维时，不支持传入order参数。 |
+| order | 输入 | 可选，维度映射，长度为2的编译期整数列表，指定目的操作数的Tile各维度对应的源操作数的Tensor维度索引。<br>- 两个维度索引必须互不重复且位于源操作数的Tensor维度范围内。<br>- 升序表示不转置，例如order=[0, 1]。<br>- 降序表示转置，例如order=[1, 0]，源操作数的Tensor分形描述由ND转为DN。<br>- 不配置时，指定源操作数的Tensor最后两维，且不转置。<br>- 搬运DT_FP8E8M0类型的MXFP8/MXFP4量化系数时，order中不能选择源操作数的Tensor最后一维；不设置order时，默认为除源操作数的Tensor最后一维外的最后两个维度。<br>- 当Tensor为1维时，不支持传入order参数。 |
 | l2_cache_mode | 输入 | 可选，本次GM读取的L2 Cache策略，[pypto_pro.language.TLoadL2Hint](../basic_data_structures/TLoadL2Hint.md)类型。默认使用NormalFirstVictim。<br>- GM → UB：支持NormalFirstVictim、NormalLastVictim、NormalPersistent、NotAllocKeep、NotAllocClean、NotAllocDrop。<br>- GM → L1 Buffer：支持NormalFirstVictim、NormalLastVictim、NormalPersistent、NotAllocKeep。 |
 
 ## 约束说明
@@ -63,10 +66,29 @@ pypto_pro.language.load_tile(
   - src_tensor声明为NZ时，dst_tile必须为NZ，且只支持从src_tensor的最后两个维度正序搬运，不支持通过降序order转置。NZ的物理排布和Tensor shape约束详见[Layout](../basic_data_structures/Layout.md)。
   - dst_tile的shape和valid_shape中，M必须按16对齐，N必须按src_tensor数据类型对应的C0对齐；tile_offsets换算成绝对元素偏移后，N方向的offset也必须按C0对齐。
 
+<!-- npu="960" id4 -->
+- Ascend 960DT系列产品：除上表所列组合外，还支持以下搬运，均用于pypto_pro.language.matmul_mx或pypto_pro.language.matmul_mx_acc的HiFloat4权重和量化系数：
+
+  | 源 → 目的 | 分形要求 | 数据类型要求 |
+  |---|---|---|
+  | GM → L1 Buffer | ND → NZ。 | 源与目的数据类型必须相同，支持DT_HF4。 |
+  | GM → L1 Buffer | DN → ZN。 | 源与目的数据类型必须相同，支持DT_HF4。 |
+  | GM → L1 Buffer | NZ → NZ。 | 源与目的数据类型必须相同，支持DT_HF4。 |
+  | GM → L1 Buffer | HIF4_SCALE_ND → ZZ。 | 源数据类型为DT_HF4_SCALE，目的数据类型为DT_UINT8。 |
+  | GM → L1 Buffer | HIF4_SCALE_DN → NN。 | 源数据类型为DT_HF4_SCALE，目的数据类型为DT_UINT8。 |
+  | GM → L1 Buffer | HIF4_A_ZZ → ZZ。 | 源与目的数据类型必须相同，支持DT_UINT8。 |
+  | GM → L1 Buffer | HIF4_B_NN → NN。 | 源与目的数据类型必须相同，支持DT_UINT8。 |
+
+  - 搬运量化系数时，目的Tile的fractal为32。
+  - 搬运DT_HF4_SCALE类型的HiFloat4量化系数时，目的Tile中每4个DT_UINT8元素对应源Tensor的1个元素；HIF4_A_ZZ/HIF4_B_NN源本身为uint8分形patch，按1:1搬运。
+  - 源Tensor的layout为HIF4_SCALE_ND、HIF4_SCALE_DN、HIF4_A_ZZ和HIF4_B_NN时，不支持通过降序order转置。
+<!-- end id4 -->
+
 - MX矩阵乘量化系数搬运约束：
 
-  - 仅支持将DT_FP8E8M0的src_tensor搬入fractal为32、布局为ZZ或NN的L1 Buffer Tile，并作为pypto_pro.language.matmul_mx或pypto_pro.language.matmul_mx_acc的量化系数使用。
-  - src_tensor的维数必须大于等于3，最后一维为长度等于2的物理phase轴，offsets中phase轴对应的偏移必须为0。显式设置order时，不能选择phase轴。
+  - MXFP8/MXFP4量化系数（DT_FP8E8M0）：仅支持将DT_FP8E8M0的src_tensor搬入fractal为32、布局为ZZ或NN的L1 Buffer Tile，并作为pypto_pro.language.matmul_mx或pypto_pro.language.matmul_mx_acc的量化系数使用。
+  - MXFP8/MXFP4量化系数（DT_FP8E8M0）：src_tensor的维数必须大于等于3，最后一维为长度等于2的物理phase轴，offsets中phase轴对应的偏移必须为0。显式设置order时，不能选择phase轴。
+  - HiFloat4量化系数（DT_HF4_SCALE/DT_UINT8）的搬运约束见上方960DT约束及[matmul_mx](../cube_computation/matmul_mx.md)、[Layout](../basic_data_structures/Layout.md)。
 
 - Tile地址复用约束：
 

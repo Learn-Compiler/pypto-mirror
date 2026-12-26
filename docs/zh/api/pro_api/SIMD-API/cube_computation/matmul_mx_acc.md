@@ -2,6 +2,9 @@
 
 ## 产品支持情况
 
+<!-- npu="960" id5 -->
+- Ascend 960DT系列产品：支持
+<!-- end id5 -->
 <!-- npu="950" id1 -->
 - Ascend 950PR&950DT系列产品：支持
 <!-- end id1 -->
@@ -20,7 +23,7 @@ $$
 C_{M \times N} = \left(\mathrm{scale\_a}_{M \times (K/32)} \otimes A_{M \times K}\right) \times \left(\mathrm{scale\_b}_{(K/32) \times N} \otimes B_{K \times N}\right) + C_{M \times N}
 $$
 
-其中，C表示dst_tile，A、B分别表示lhs_tile、rhs_tile，⊗表示广播乘法。A、B沿K维度每连续32个元素分别共享scale_a、scale_b中的一个量化系数。
+其中，C表示dst_tile，A、B分别表示lhs_tile、rhs_tile，⊗表示广播乘法。A、B沿K维度每连续32个元素分为一组，每组中的元素分别共享scale_a、scale_b中的一个量化系数，因此公式中量化系数矩阵的列数和行数为K/32。其他分组方式见[约束说明](#约束说明)。
 
 ## 函数原型
 
@@ -44,25 +47,41 @@ pypto_pro.language.matmul_mx_acc(
 |---|---|---|
 | dst_tile | 输入/输出 | 累加器操作数（原地累加结果），Tile类型，存储空间为L0C Buffer，形状为[M, N]，数据类型为DT_FP32，layout必须为NZ。 |
 | acc_tile | 输入 | 累加器参数，Tile类型，存储空间为L0C Buffer，形状为[M, N]，数据类型为DT_FP32，layout必须为NZ。 |
-| lhs_tile | 输入 | 源操作数（A，左矩阵），Tile类型，存储空间为L0A Buffer，形状为[M, K]，数据类型支持DT_FP8E4M3FN、DT_FP8E5M2、DT_FP4E2M1和DT_FP4E1M2，layout必须为NZ，K必须与rhs_tile的K维一致且为64的倍数。 |
-| rhs_tile | 输入 | 源操作数（B，右矩阵），Tile类型，存储空间为L0B Buffer，形状为[K, N]，数据类型支持DT_FP8E4M3FN、DT_FP8E5M2、DT_FP4E2M1和DT_FP4E1M2。与lhs_tile的数据类型可以不同，但必须同时选自DT_FP8E4M3FN、DT_FP8E5M2，或同时选自DT_FP4E2M1、DT_FP4E1M2。layout必须为ZN，K必须与lhs_tile的K维一致且为64的倍数。 |
-| scale_a | 输入 | 源操作数（左量化系数矩阵），Tile类型，位于L0A_MX Buffer，数据类型为DT_FP8E8M0，形状为[M, K/32]，layout默认且仅支持ZZ，fractal默认且仅支持32。每个量化系数对应A矩阵K方向连续32个元素。 |
-| scale_b | 输入 | 源操作数（右量化系数矩阵），Tile类型，位于L0B_MX Buffer，数据类型为DT_FP8E8M0，形状为[K/32, N]，layout默认且仅支持NN，fractal默认且仅支持32。每个量化系数对应B矩阵K方向连续32个元素。 |
-| phase | 输入 | K维分块累加阶段，[pypto_pro.language.AccPhase](../basic_data_structures/AccPhase.md)类型，可选，用于控制矩阵计算与L0C Buffer数据搬出之间的UnitFlag同步。与[pypto_pro.language.STPhase](../basic_data_structures/STPhase.md)的配合方式见[Cube计算进阶](../../../../guide/programming_guide/pro/development/advanced_programming/cube_computation_advanced_usage.md)。 |
+| lhs_tile | 输入 | 源操作数（A，左矩阵），Tile类型，存储空间为L0A Buffer，形状为[M, K]，layout必须为NZ，K必须与rhs_tile的K维一致且为64的倍数。支持的数据类型组合因产品而异，详见[约束说明](#约束说明)。 |
+| rhs_tile | 输入 | 源操作数（B，右矩阵），Tile类型，存储空间为L0B Buffer，形状为[K, N]，layout必须为ZN，K必须与lhs_tile的K维一致且为64的倍数。支持的数据类型组合因产品而异，详见[约束说明](#约束说明)。 |
+| scale_a | 输入 | 源操作数（左量化系数矩阵），Tile类型，位于L0A_MX Buffer，数据类型为DT_FP8E8M0，形状为[M, K/32]，layout默认且仅支持ZZ，fractal默认且仅支持32。每个量化系数对应A矩阵K方向连续32个元素。lhs_tile为DT_HF4时，量化系数Tile的数据类型为DT_UINT8、形状为[M, K/64×4]，详见[约束说明](#约束说明)。 |
+| scale_b | 输入 | 源操作数（右量化系数矩阵），Tile类型，位于L0B_MX Buffer，数据类型为DT_FP8E8M0，形状为[K/32, N]，layout默认且仅支持NN，fractal默认且仅支持32。每个量化系数对应B矩阵K方向连续32个元素。rhs_tile为DT_HF4时，量化系数Tile的数据类型为DT_UINT8、形状为[K/64×4, N]，详见[约束说明](#约束说明)。 |
+| phase | 输入 | 可选，L0C Buffer写阶段的unitFlag模式，[pypto_pro.language.AccPhase](../basic_data_structures/AccPhase.md)类型；不传时由框架自动插入软件同步。用于控制矩阵计算与L0C Buffer数据搬出之间的unitFlag同步，与[pypto_pro.language.STPhase](../basic_data_structures/STPhase.md)的配合方式见[Cube计算进阶](../../../../guide/programming_guide/pro/development/advanced_programming/cube_computation_advanced_usage.md)。 |
 
 ## 约束说明
 
-- lhs_tile/rhs_tile必须为整块L0A Buffer/L0B Buffer Tile：不支持传入子块切片（如`lhs_tile[0:16, 0:16]`）。子块可先用pypto_pro.language.move搬到整块L0 Buffer，再参与pypto_pro.language.matmul。
+- lhs_tile/rhs_tile必须为整块L0A Buffer/L0B Buffer Tile：不支持传入子块切片（如`lhs_tile[0:16, 0:16]`）。子块可先用pypto_pro.language.move搬到整块L0 Buffer，再参与pypto_pro.language.matmul_mx_acc。
 - dst_tile和acc_tile必须为同一个Tile。
+- 数据类型约束：
 
-- 量化系数Tile与A/B矩阵Tile必须满足以下硬件地址关系：
+  | lhs_tile（L0A Buffer） | rhs_tile（L0B Buffer） | dst_tile（L0C Buffer） |
+  |---|---|---|
+  | DT_FP8E4M3FN | DT_FP8E4M3FN | DT_FP32 |
+  | DT_FP8E4M3FN | DT_FP8E5M2 | DT_FP32 |
+  | DT_FP8E5M2 | DT_FP8E4M3FN | DT_FP32 |
+  | DT_FP8E5M2 | DT_FP8E5M2 | DT_FP32 |
+  | DT_FP4E2M1 | DT_FP4E2M1 | DT_FP32 |
+  | DT_FP4E2M1 | DT_FP4E1M2 | DT_FP32 |
+  | DT_FP4E1M2 | DT_FP4E2M1 | DT_FP32 |
+  | DT_FP4E1M2 | DT_FP4E1M2 | DT_FP32 |
+
+<!-- npu="960" id4 -->
+- Ascend 960DT系列产品：除上表所列组合外，新增的数据类型组合、量化系数的数据类型和形状与[pypto_pro.language.matmul_mx](matmul_mx.md)相同，详见[matmul_mx的约束说明](matmul_mx.md#约束说明)。
+<!-- end id4 -->
+
+- 量化系数Tile与A/B矩阵Tile必须满足以下地址关系：
 
   ```text
   addr(scale_a) = addr(lhs_tile) >> 4
   addr(scale_b) = addr(rhs_tile) >> 4
   ```
 
-  硬件根据A/B矩阵首地址定位scale_a/scale_b。使用多组L0A/L0B Buffer Tile时，每组地址均须满足上述关系。
+  框架在A/B矩阵与量化系数Tile地址均为静态常量时校验上述关系；使用多组L0A Buffer/L0B Buffer Tile时，每组地址均需满足上述关系。地址不满足上述关系时计算结果可能错误。
 
 - 矩阵乘累加操作前，应调用[pypto_pro.language.matmul_mx](matmul_mx.md)初始化dst_tile，后续再调用本接口进行原地累加。
 
@@ -72,7 +91,7 @@ pypto_pro.language.matmul_mx_acc(
 
 ## 调用示例
 
-将K方向分为两个128元素的块，首块调用matmul_mx，末块调用matmul_mx_acc。A和B的完整K方向均包含8个量化系数分组，因此GM中的scale_a/scale_b Tensor物理形状分别为[128, 4, 2]和[4, 128, 2]。
+将K方向分为两个128元素的块，首块调用matmul_mx，末块调用matmul_mx_acc。A和B的完整K方向均包含8个量化系数分组，因此GM中的scale_a/scale_b Tensor声明形状（含尾随物理phase轴2）分别为[128, 4, 2]和[4, 128, 2]。
 
 ```python
 import os

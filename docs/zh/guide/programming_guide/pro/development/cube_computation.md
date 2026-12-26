@@ -355,7 +355,11 @@ pl.matmul(acc_tile, a_left, b_right)    # C = A × B
 
 ### MXFP8/MXFP4矩阵乘
 
-MX矩阵乘使用pypto_pro.language.matmul_mx或pypto_pro.language.matmul_mx_acc，除L0A Buffer/L0B Buffer的Tile外，还需要分别位于L0A_MX Buffer和L0B_MX Buffer的E8M0量化系数Tile。每个量化系数对应K方向连续32个尾数元素，K必须为64的倍数。MXFP8支持DT_FP8E4M3FN/DT_FP8E5M2，MXFP4支持DT_FP4E2M1/DT_FP4E1M2；完整参数约束、量化系数Tensor布局和调用示例参见[matmul_mx](../../../../api/pro_api/SIMD-API/cube_computation/matmul_mx.md)和[matmul_mx_acc](../../../../api/pro_api/SIMD-API/cube_computation/matmul_mx_acc.md)。
+MX矩阵乘使用pypto_pro.language.matmul_mx或pypto_pro.language.matmul_mx_acc，除L0A Buffer/L0B Buffer的Tile外，还需要分别位于L0A_MX Buffer和L0B_MX Buffer的E8M0量化系数Tile。每个量化系数对应K方向连续32个尾数元素，K必须为64的倍数。MXFP8支持DT_FP8E4M3FN/DT_FP8E5M2，MXFP4支持DT_FP4E2M1/DT_FP4E1M2。完整参数约束、量化系数Tensor布局和调用示例参见[matmul_mx](../../../../api/pro_api/SIMD-API/cube_computation/matmul_mx.md)和[matmul_mx_acc](../../../../api/pro_api/SIMD-API/cube_computation/matmul_mx_acc.md)。
+
+<!-- npu="960" id1 -->
+在Ascend 960DT系列产品上，MX矩阵乘还支持HiFloat4：数据元素使用DT_HF4，量化系数使用DT_HF4_SCALE，每个量化系数对应K方向连续64个元素。
+<!-- end id1 -->
 
 ### K维分块累加
 

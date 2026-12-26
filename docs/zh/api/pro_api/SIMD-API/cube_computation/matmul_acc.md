@@ -2,6 +2,9 @@
 
 ## 产品支持情况
 
+<!-- npu="960" id5 -->
+- Ascend 960DT系列产品：支持
+<!-- end id5 -->
 <!-- npu="950" id1 -->
 - Ascend 950PR&950DT系列产品：支持
 <!-- end id1 -->
@@ -40,16 +43,34 @@ pypto_pro.language.matmul_acc(
 |---|---|---|
 | dst_tile | 输入/输出 | 累加器操作数（原地累加结果），Tile类型，存储空间为L0C Buffer，形状为[M, N]。数据类型为DT_FP32或DT_INT32，具体类型由乘法输入的数据类型组合决定。layout必须为NZ；未显式指定fractal时，DT_FP32和DT_INT32使用1024。M、N的有效取值范围均为[1, 4095]。 |
 | acc_tile | 输入 | 累加器参数，Tile类型，存储空间为L0C Buffer，形状为[M, N]，数据类型为DT_FP32或DT_INT32，layout必须为NZ。 |
-| lhs_tile | 输入 | 源操作数（左矩阵），Tile类型，存储空间为L0A Buffer，形状为[M, K]，layout必须为NZ。M、K的有效取值范围均为[1, 4095]。支持的数据类型组合为：DT_FP16 × DT_FP16 → DT_FP32、DT_BF16 × DT_BF16 → DT_FP32、DT_FP32 × DT_FP32 → DT_FP32、DT_INT8 × DT_INT8 → DT_INT32、DT_HF8 × DT_HF8 → DT_FP32；DT_FP8E4M3FN和DT_FP8E5M2可任意组合，输出为DT_FP32。 |
-| rhs_tile | 输入 | 源操作数（右矩阵），Tile类型，存储空间为L0B Buffer，形状为[K, N]，layout必须为ZN，N的有效取值范围为[1, 4095]。K维必须与lhs_tile一致。数据类型必须与lhs_tile共同满足上述支持组合。 |
-| phase | 输入 | K维分块累加阶段，[pypto_pro.language.AccPhase](../basic_data_structures/AccPhase.md)类型，可选。使用时必须与store、store_tile或move的[pypto_pro.language.STPhase](../basic_data_structures/STPhase.md)正确配对，详见[Cube计算进阶](../../../../guide/programming_guide/pro/development/advanced_programming/cube_computation_advanced_usage.md)。 |
+| lhs_tile | 输入 | 源操作数（左矩阵），Tile类型，存储空间为L0A Buffer，形状为[M, K]，layout必须为NZ。M、K的有效取值范围均为[1, 4095]。支持的数据类型组合详见[约束说明](#约束说明)。 |
+| rhs_tile | 输入 | 源操作数（右矩阵），Tile类型，存储空间为L0B Buffer，形状为[K, N]，layout必须为ZN，N的有效取值范围为[1, 4095]。K维必须与lhs_tile一致。数据类型必须与lhs_tile共同满足[约束说明](#约束说明)中列出的支持组合。 |
+| phase | 输入 | 可选，L0C Buffer写阶段的unitFlag模式（K维分块累加时用于区分非末块和末块），[pypto_pro.language.AccPhase](../basic_data_structures/AccPhase.md)类型；不传时由框架自动插入软件同步。使用时必须与store、store_tile、move或insert的[pypto_pro.language.STPhase](../basic_data_structures/STPhase.md)正确配对，详见[Cube计算进阶](../../../../guide/programming_guide/pro/development/advanced_programming/cube_computation_advanced_usage.md)。 |
 
 ## 约束说明
 
-- lhs_tile/rhs_tile必须为整块L0A Buffer/L0B Buffer Tile：不支持传入子块切片（如`lhs_tile[0:16, 0:16]`）。子块可先用pypto_pro.language.move搬到整块L0 Buffer，再参与pypto_pro.language.matmul。
+- 支持的数据类型组合：
+
+  | lhs_tile（L0A Buffer） | rhs_tile（L0B Buffer） | dst_tile（L0C Buffer） |
+  |---|---|---|
+  | DT_INT8 | DT_INT8 | DT_INT32 |
+  | DT_FP16 | DT_FP16 | DT_FP32 |
+  | DT_BF16 | DT_BF16 | DT_FP32 |
+  | DT_FP32 | DT_FP32 | DT_FP32 |
+  | DT_HF8 | DT_HF8 | DT_FP32 |
+  | DT_FP8E4M3FN | DT_FP8E4M3FN | DT_FP32 |
+  | DT_FP8E4M3FN | DT_FP8E5M2 | DT_FP32 |
+  | DT_FP8E5M2 | DT_FP8E4M3FN | DT_FP32 |
+  | DT_FP8E5M2 | DT_FP8E5M2 | DT_FP32 |
+
+- lhs_tile/rhs_tile必须为整块L0A Buffer/L0B Buffer Tile：不支持传入子块切片（如`lhs_tile[0:16, 0:16]`）。子块可先用pypto_pro.language.move搬到整块L0 Buffer，再参与pypto_pro.language.matmul_acc。
 - dst_tile和acc_tile必须为同一个Tile。
 - 矩阵乘累加操作前，应调用[pypto_pro.language.matmul](matmul.md)初始化dst_tile，后续再调用本接口进行原地累加。
-- 启用phase后，非末块使用pypto_pro.language.AccPhase.Partial，末块使用pypto_pro.language.AccPhase.Final，并与store、store_tile或move的[pypto_pro.language.STPhase](../basic_data_structures/STPhase.md)配合使用。
+- 启用phase后，非末块使用pypto_pro.language.AccPhase.Partial，末块使用pypto_pro.language.AccPhase.Final，并与store、store_tile、move及insert的[pypto_pro.language.STPhase](../basic_data_structures/STPhase.md)配合使用。
+
+<!-- npu="960" id4 -->
+- Ascend 960DT系列产品：除上表所列组合外，新增的数据类型组合与[pypto_pro.language.matmul](matmul.md)相同，详见[matmul的约束说明](matmul.md#约束说明)。
+<!-- end id4 -->
 
 ## 返回值说明
 

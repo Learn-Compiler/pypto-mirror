@@ -2,6 +2,9 @@
 
 ## 产品支持情况
 
+<!-- npu="960" id5 -->
+- Ascend 960DT系列产品：支持
+<!-- end id5 -->
 <!-- npu="950" id1 -->
 - Ascend 950PR&950DT系列产品：支持
 <!-- end id1 -->
@@ -29,6 +32,7 @@ DT_FP16 = DataType.FP16             # 16位半精度浮点数，占用2字节内
 DT_FP32 = DataType.FP32             # 32位单精度浮点数，占用4字节内存
 DT_BF16 = DataType.BF16             # 16位Brain Float格式，占用2字节内存
 DT_HF4 = DataType.HF4               # 4位HiFloat格式，两个占用1字节内存
+DT_HF4_SCALE = DataType.HF4_SCALE   # HiFloat4量化系数，每个对应64个DT_HF4数据元素，占用4字节内存
 DT_HF8 = DataType.HF8               # 8位HiFloat格式，占用1字节内存
 DT_INT4 = DataType.INT4             # 4位有符号整数，占用1字节内存
 DT_INT8 = DataType.INT8             # 8位有符号整数，占用1字节内存
@@ -71,11 +75,16 @@ public:
     static const DataType FP64;      // 64-bit floating point (IEEE 754 double precision)
     static const DataType BF16;      // 16-bit brain floating point
     static const DataType HF4;       // 4-bit Hisilicon float
+    static const DataType HF4_SCALE; // HiFloat4 quantization scale (4 Byte per 64 elements)
     static const DataType HF8;       // 8-bit Hisilicon float
 }
 ```
 
 ## 约束说明
+
+<!-- npu="950" id6 -->
+- Ascend 950PR&950DT系列产品：不支持DT_HF4和DT_HF4_SCALE。
+<!-- end id6 -->
 
 - DataType承载共享中间表示（IR）定义的类型集合，保留了包括FP64在内的完整的IR类型常量或兼容名称，Pro当前不支持FP64，因此不提供DT_FP64别名。例外：Host侧结构体序列化（[pypto_pro.language.to_torch](../utilities/to_torch.md)与[pypto_pro.language.from_torch](../utilities/from_torch.md)）支持`DataType.FP64`字段；Kernel/设备侧仍不支持FP64。
 

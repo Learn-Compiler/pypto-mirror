@@ -2,6 +2,9 @@
 
 ## 产品支持情况
 
+<!-- npu="960" id5 -->
+- Ascend 960DT系列产品：支持
+<!-- end id5 -->
 <!-- npu="950" id1 -->
 - Ascend 950PR&950DT系列产品：支持
 <!-- end id1 -->
@@ -18,6 +21,7 @@
 
 - **GM Tensor**支持ND、NZ，默认ND。
 - **Tile**支持ND、DN、NZ、ZN、NN、ZZ，默认值由内存空间决定。
+- **HiFloat4量化系数GM Tensor**支持HIF4_SCALE_ND、HIF4_SCALE_DN、HIF4_A_ZZ和HIF4_B_NN，用于pypto_pro.language.matmul_mx和pypto_pro.language.matmul_mx_acc。
 - **卷积Tile（ConvTile）**支持NC1HWC0、NDC1HWC0、NC1HW1HW0C0、NDC1HW1HW0C0、FRACTAL_Z、FRACTAL_Z_3D，须在多维Tile上使用且仅可放在L1；详见[pypto_pro.language.TileType](TileType.md)。
 - **卷积GM Tensor**支持NCHW、NCDHW：框架原生卷积数据在Kernel参数上的布局标记，[pypto_pro.language.load](../memory_data_movement/load.md)按该标记选择卷积搬运路径，[pypto_pro.language.store](../memory_data_movement/store.md)按该标记走Fixpipe卷积写出路径。
 
@@ -39,7 +43,11 @@ PYPTO_DECLARE_ENUM(
     NCHW,
     NCDHW,
     NC1HW1HW0C0,
-    NDC1HW1HW0C0
+    NDC1HW1HW0C0,
+    HIF4_A_ZZ,
+    HIF4_B_NN,
+    HIF4_SCALE_ND,
+    HIF4_SCALE_DN
 )
 ```
 
@@ -60,6 +68,10 @@ PYPTO_DECLARE_ENUM(
 | FRACTAL_Z | 卷积weight布局，逻辑形状[C1HW, N/16, 16, C0]（4维）或[C1, H, W, N, C0]（5维）。**仅支持用于卷积Tile**，须在L1；4维时倒数第二维固定为16。 |
 | FRACTAL_Z_3D | 3D卷积weight布局，逻辑形状[C1DHW, N/16, 16, C0]（4维）。**仅支持用于卷积Tile**，须在L1；倒数第二维固定为16。 |
 | NCHW | 2D卷积GM Tensor布局，逻辑形状[N, C, H, W]（4维），行主序连续。在Kernel参数上标记框架原生卷积输入/权重数据：[pypto_pro.language.load](../memory_data_movement/load.md)将其搬入NC1HWC0或FRACTAL_Z的ConvTile，[pypto_pro.language.store](../memory_data_movement/store.md)将Acc矩阵按该布局写出。不能作为TileType的layout。 |
+| HIF4_A_ZZ | HiFloat4左矩阵量化系数在GM上的uint8分形patch布局，数据类型为DT_UINT8。逻辑形状为[M, K/64×4]，物理分形视图为[M/16, K/64, 2, 16, 2]。仅支持用于Tensor。 |
+| HIF4_B_NN | HiFloat4右矩阵量化系数在GM上的uint8分形patch布局，数据类型为DT_UINT8。逻辑形状为[K/64×4, N]（行维为K/64×4、列维为N），物理分形视图为[N/16, K/64, 2, 16, 2]。仅支持用于Tensor。 |
+| HIF4_SCALE_ND | HiFloat4左矩阵量化系数在GM上的布局，每个量化系数打包为一个4字节的DT_HF4_SCALE元素，逻辑形状为[K/64, M]。仅支持用于Tensor。 |
+| HIF4_SCALE_DN | HiFloat4右矩阵量化系数在GM上的布局，每个量化系数打包为一个4字节的DT_HF4_SCALE元素，逻辑形状为[K/64, N]。仅支持用于Tensor。 |
 | NCDHW | 3D卷积GM Tensor布局，逻辑形状[N, C, D, H, W]（5维），行主序连续。语义同NCHW：load搬入NDC1HWC0或FRACTAL_Z_3D的ConvTile，store按该布局写出。不能作为TileType的layout。 |
 
 ## 约束说明
@@ -72,9 +84,15 @@ PYPTO_DECLARE_ENUM(
 
 - NZ只声明GM内存的布局，不会把普通ND buffer自动转换成NZ。调用Kernel前，输入buffer必须已经按NZ物理顺序完成packing；NZ输出也必须使用按NZ格式分配的buffer。高维NZ Tensor的最后两轴固定解释为[M, N]，所有前导轴均作为batch轴，不支持在layout中指定任意分形轴。
 
-- NZ将逻辑[..., M, N]存储为[..., ceil(N/C0), ceil(M/16), 16, C0]。M/N无需分形对齐，但实际存储空间必须按align(M, 16) × align(N, C0)的容量分配并使用上述NZ物理排布；仅分配M × N元素的紧凑buffer不受支持。补齐区不属于逻辑Tensor内容，框架不会为传入的buffer自动扩容或完成packing。DT_FP4E2M1和DT_FP4E1M2的C0为64；DT_INT8、DT_UINT8、DT_FP8E4M3FN、DT_FP8E5M2、DT_FP8E8M0和DT_HF8的C0为32；DT_FP16、DT_BF16、DT_INT16和DT_UINT16的C0为16；DT_FP32、DT_INT32和DT_UINT32的C0为8；DT_INT64和DT_UINT64的C0为4。4位数据类型的M/N同样按逻辑元素计数，不使用packed字节数作为Tensor shape。
+- NZ将逻辑[..., M, N]存储为[..., ceil(N/C0), ceil(M/16), 16, C0]。M/N无需分形对齐，但实际存储空间必须按align(M, 16) × align(N, C0)的容量分配并使用上述NZ物理排布；仅分配M × N元素的紧凑buffer不受支持。补齐区不属于逻辑Tensor内容，框架不会为传入的buffer自动扩容或完成packing。DT_FP4E2M1、DT_FP4E1M2和DT_HF4的C0为64；DT_INT8、DT_UINT8、DT_FP8E4M3FN、DT_FP8E5M2、DT_FP8E8M0和DT_HF8的C0为32；DT_FP16、DT_BF16、DT_INT16和DT_UINT16的C0为16；DT_FP32、DT_INT32和DT_UINT32的C0为8；DT_INT64和DT_UINT64的C0为4。4位数据类型的M/N同样按逻辑元素计数，不使用packed字节数作为Tensor shape。
 
 - MX矩阵计算使用的E8M0分组缩放因子在GM中仍声明为普通ND Tensor；物理shape和搬运约束见[matmul_mx](../cube_computation/matmul_mx.md)和[load](../memory_data_movement/load.md)。
+
+- HIF4_A_ZZ/HIF4_B_NN为uint8分形patch布局，每个DT_HF4_SCALE（4字节）拆为低2字节和高2字节两个half；其逻辑形状、DT_HF4_SCALE的GM形状及搬运约束见[matmul_mx](../cube_computation/matmul_mx.md)和[load](../memory_data_movement/load.md)。
+
+<!-- npu="950" id7 -->
+- Ascend 950PR&950DT系列产品：不支持HIF4_SCALE_ND、HIF4_SCALE_DN、HIF4_A_ZZ和HIF4_B_NN布局。
+<!-- end id7 -->
 
 - Tile的布局约束请参见[pypto_pro.language.TileType](TileType.md)。
 

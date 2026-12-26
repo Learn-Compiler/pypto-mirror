@@ -2,6 +2,9 @@
 
 ## 产品支持情况
 
+<!-- npu="960" id5 -->
+- Ascend 960DT系列产品：支持
+<!-- end id5 -->
 <!-- npu="950" id1 -->
 - Ascend 950PR&950DT系列产品：支持
 <!-- end id1 -->
@@ -92,6 +95,22 @@ pypto_pro.language.move(
   | L0C Buffer → L1 Buffer（配置offset，不配置scale） | NZ → NZ。<br>目的Tile：数据类型为DT_FP32时支持fractal=512或1024；数据类型为DT_INT32时须显式设置fractal=1024，shape不大于源Tile且不开启ReLU时也可用fractal=512；数据类型为DT_FP16/DT_BF16且shape大于源Tile时仅支持fractal=512。 | 支持DT_FP32 → DT_FP32/DT_FP16/DT_BF16，以及DT_INT32 → DT_INT32。 |
   | L0C Buffer → L1 Buffer（配置offset，配置scale） | NZ → NZ。<br>数据类型为DT_FP16/DT_BF16时，仅支持fractal=512。 | 支持DT_FP32 → DT_INT8/DT_UINT8/DT_FP16/DT_BF16/DT_HF8/DT_FP8E4M3FN，以及DT_INT32 → DT_INT8/DT_UINT8/DT_FP16/DT_BF16。 |
 
+<!-- npu="960" id4 -->
+- Ascend 960DT系列产品：除上表所列组合外，还支持以下搬运：
+
+  | 源 → 目的 | 分形要求 | 数据类型要求 |
+  |---|---|---|
+  | L1 Buffer → L0A Buffer（配置offset） | NZ → NZ。 | 源与目的必须相同，支持DT_HF4。 |
+  | L1 Buffer → L0A Buffer（配置offset） | ND → NZ。 | 源与目的必须相同，支持DT_HF4。 |
+  | L1 Buffer → L0A Buffer（配置offset） | ZN → NZ。 | 源与目的必须相同，支持DT_HF4。 |
+  | L1 Buffer → L0B Buffer（配置offset） | NZ → ZN。 | 源与目的必须相同，支持DT_HF4。 |
+  | L1 Buffer → L0B Buffer（配置offset） | ZN → ZN。 | 源与目的必须相同，支持DT_HF4。 |
+  | L1 Buffer → L0A_MX Buffer（配置offset） | 源与目的分形均为ZZ。 | 源与目的必须相同，支持DT_UINT8。 |
+  | L1 Buffer → L0B_MX Buffer（配置offset） | 源与目的分形均为NN。 | 源与目的必须相同，支持DT_UINT8。 |
+
+  上表中的搬运均用于pypto_pro.language.matmul_mx或pypto_pro.language.matmul_mx_acc，其中DT_HF4用于HiFloat4权重，DT_UINT8用于HiFloat4量化系数。DT_HF4数据以及DT_UINT8 HiFloat4量化系数均不支持不配置offset的move。
+<!-- end id4 -->
+
   UB → L1 Buffer 仅执行按字节物理拷贝，不做layout转换。源UB Tile为ND时，禁止直接用layout=NZ/ZN的L1 Buffer Tile承接，会产生错误分形数据。必须先通过pypto_pro.language.move在UB内将ND转换为NZ（UB → UB），再写入L1 Buffer的NZ/ZN Tile，正确用法参见[UB数据转置写入L1 Buffer](#ub数据转置写入l1-buffer)。<br><br>
 
   尾块场景下，需要搭配pypto_pro.language.set_validshape与[pypto_pro.language.TileType](../basic_data_structures/TileType.md)中的compact参数使用，否则可能出现精度失败或卡死现象。<br><br>
@@ -110,7 +129,7 @@ pypto_pro.language.move(
   | DT_INT8、DT_FP8E4M3FN、DT_FP8E5M2、DT_HF8 | 32 | 16×32 |
   | DT_FP32 | 8 | 16×8 |
 
-  - 不支持DT_INT16、DT_UINT16、DT_INT32、DT_UINT32、DT_UINT8、DT_FP8E8M0、64-bit类型和DT_BOOL，这些dtype在单Tile搬运的组合表中没有L1 Buffer → L0A Buffer/L0B Buffer组合（UINT8仅UB→UB，FP8E8M0仅Mat→Scale*/MX与UB→UB）。
+  - 不支持DT_INT16、DT_UINT16、DT_INT32、DT_UINT32、DT_UINT8、DT_FP8E8M0、64-bit类型和DT_BOOL，这些dtype在单Tile搬运的组合表中没有L1 Buffer → L0A Buffer/L0B Buffer组合（DT_UINT8仅UB→UB，以及L1 Buffer → L0A_MX Buffer/L0B_MX Buffer；FP8E8M0仅Mat→Scale*/MX与UB→UB）。
   - DT_FP4E2M1、DT_FP4E1M2在单Tile搬运的组合表中支持L1 Buffer → L0A Buffer/L0B Buffer，但需走打包搬运路径，成对形式不参与合并。
   - DT_FP32的16×16块为2个K分形，不满足单一步长，不能合并。
   - 序列形式不支持`offset`、`acc_to_vec_mode`、`relu_pre_mode`、`scale`、`phase`、`transpose`，这些场景请使用单Tile调用。
