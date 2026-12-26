@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.ldexp
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:45:54.649Z pushedAt=2026-12-21T06:38:38.202Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Scales a floating-point number by an integer power of 2. It does not compute $2^{exponent}$ separately. The computation formula is as follows:
 
@@ -52,9 +54,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def ldexp_example(
-    value: pl.Tensor[[1, 64], pl.DT_FP32],
-    exponent: pl.Tensor[[1, 64], pl.DT_INT32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    value,
+    exponent,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.ldexp(value[0, tid], exponent[0, tid])

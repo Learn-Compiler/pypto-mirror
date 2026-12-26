@@ -1,5 +1,7 @@
 # vf.sqrt
 
+<!-- md-trans-meta sourceCommit=fa81abfd44f3ef941d168c467a6cfb800c240aa3 translatedAt=2026-12-08T01:26:27.776Z pushedAt=2026-12-21T06:38:38.151Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Based on the mask, this API performs an element-wise square root operation on the source operand src and writes the result to the destination operand dst. The formula is as follows:
 
@@ -28,7 +30,7 @@ sqrt(src, preg, /, *, mode: Optional[MergeMode] = None, precision: Optional[bool
 
 | Parameter| Input/Output| Description|
 |---|---|---|
-| src | Input| Source operand, which is of type [reg_tensor](../basic_data_structures/reg_tensor.md). It must be non-negative. The source operand src and the destination operand dst must have the same data type. The supported data types are DT_FP16 and DT_FP32.|
+| src | Input | Source operand, [reg_tensor](../basic_data_structures/reg_tensor.md), must be a non-negative number. The behavior for a negative input is undefined. The data type of the source operand src is consistent with that of the destination operand dst. Supported Data Types: DT_FP16, DT_FP32. |
 | preg | Input| [mask_reg](../basic_data_structures/mask_reg.md).|
 | mode | Input| (Optional) This parameter corresponds to the [MergeMode](../basic_data_structures/MergeMode.md) type.<br>- pypto_pro.language.MergeMode.ZEROING (default): Elements not selected by preg are set to 0 in dst.<br>- pypto_pro.language.MergeMode.MERGING: Not supported currently.|
 | precision | Input| (Optional) High-precision mode switch. True: high-precision mode; False (default): standard mode.|

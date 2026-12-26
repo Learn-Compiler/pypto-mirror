@@ -1,6 +1,6 @@
-# Operator Development
+# AI Core Operator Development
 
-<!-- md-trans-meta sourceCommit=2a310fd2b45c18bce0e42f733c536e401d5e1db7 translatedAt=2026-11-15T02:15:03.515Z pushedAt=2026-11-18T06:03:01.349Z nl=2 -->
+<!-- md-trans-meta sourceCommit=190029905567a93ad68233d387bf4dfde019ac15 translatedAt=2026-12-08T01:32:05.620Z pushedAt=2026-12-21T06:39:04.354Z nl=2 -->
 
 ```{toctree}
 :maxdepth: 2
@@ -14,4 +14,5 @@ cube_computation
 cube_vector_fusion
 tiling/index
 compilation_and_execution/index
+advanced_programming/index
 ```

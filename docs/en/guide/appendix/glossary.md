@@ -1,6 +1,6 @@
 # Glossary
 
-<!-- md-trans-meta sourceCommit=dbf2ef3f03e68892cfd94b302828c19cf629f476 translatedAt=2026-11-15T01:31:09.282Z pushedAt=2026-11-18T06:03:01.287Z nl=2 -->
+<!-- md-trans-meta sourceCommit=315754867d9a6731dd5a021a90d7b4f687db500b translatedAt=2026-12-08T01:09:42.044Z pushedAt=2026-12-21T06:39:04.340Z nl=2 -->
 
 | Term/Abbreviation      | Description                                                      |
 | ----------------------- | ------------------------------------------------------------ |
@@ -19,6 +19,7 @@
 | **Graph Stitching**       | The process of merging multiple logically independent Operations in a compute graph into a single logical subgraph, which ultimately generates a physical computation kernel. It is primarily divided into depth-wise graph stitching and breadth-wise graph stitching.<br> |
 | **Isomorphic Subgraph** | A local fragment in a compute graph where the topological structure and operator types are completely identical.<br> |
 | **Isomorphic Subgraph Group** | The set formed by fragments that are isomorphic subgraphs of each other is called an isomorphic subgraph group. During the breadth-wise graph stitching pass, a unique feature identifier, namely hashorder, is generated for each isomorphic subgraph group.<br> |
-| **stitch**              | Breaks the boundaries of multiple loops and stitches multiple leaf function execution tasks without dependencies into one large task for unified dispatch, reducing synchronization overhead and improving scheduling performance. |
+| **stitch**              | Breaks the boundaries of multiple loops and stitches the execution tasks of multiple leaf functions without dependencies into one large task for unified dispatch. This reduces synchronization overhead and improves scheduling performance. |
 | **SuperKernel (SK)**    | An operator binary fusion technology: during the graph compilation phase, multiple compiled sub-kernel functions are fused into one super kernel function to reduce task scheduling and dispatch overhead. |
+| **AI CPU Kernel**        | A serial task kernel that runs on the SoC control CPU (AI CPU). It is declared with mode="aicpu_kernel" in **pypto_pro.language.jit**. It executes a single task without multi-core launch scale or tile programming. It performs scalar reads and writes directly on GM and reports status through the return value (**0** for success, **1** for invalid parameters). It is suitable for control-flow-intensive tasks such as tiling core assignment, offset calculation, and dynamic shape preprocessing. |
 | **Early-Start**         | The task overlap execution capability between SuperKernel sub-kernels: through the paired set_next_task_start and wait_pre_task_end APIs, the instructions of a sub-kernel and its adjacent sub-kernel are executed in parallel. |

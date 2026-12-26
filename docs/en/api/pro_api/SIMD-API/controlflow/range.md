@@ -1,5 +1,7 @@
 # pypto_pro.language.range
 
+<!-- md-trans-meta sourceCommit=160cb7c14d28c230161184d248d94c4535be0b80 translatedAt=2026-12-08T01:22:52.744Z pushedAt=2026-12-21T06:38:38.147Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Generates the iteration range of the for loop in the kernel. The iteration range is determined by the start value, stop value, and step, and excludes the stop value. The loop variable is a runtime integer scalar, which can be used for tile indexing, data offset computation, and scalar operations.
 
@@ -48,7 +50,7 @@ pypto_pro.language.range(
         - Outside the VF domain: The value range of step is [1, 9223372036854775807].
     - The value of the loop variable after the last increment (i += step) cannot exceed the upper bound of the execution domain in which it resides (65535 in the VF domain, and the upper bound of int64 outside the VF domain). Otherwise, wraparound or overflow may occur, resulting in incorrect loop results.
 - Nested loops are supported, and the break and continue statements can be used in for loops. The break statement exits only the innermost loop where it is located, and the continue statement skips the current iteration.
-- pypto_pro.language.range can be used in the common function body of the JIT function, pypto_pro.language.section_vector, or pypto_pro.language.section_cube. The specific operations in the loop body must still meet the usage restrictions of the corresponding execution domain.
+- **pypto_pro.language.range** can be used in the public function body of a JIT function, in **pypto_pro.language.section_vector**, in **pypto_pro.language.section_cube**, and inside an AI CPU kernel (that is, pl.jit(mode="aicpu_kernel")). The specific operations in the loop body must still satisfy the usage constraints of the corresponding execution domain.
 
 ## Return Value
 

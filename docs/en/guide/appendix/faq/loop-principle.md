@@ -1,6 +1,6 @@
 # Loop Principles and Description
 
-<!-- md-trans-meta sourceCommit=c757335981cdfedb9fcaea5bed6c066a8dc94f1f translatedAt=2026-11-15T01:38:39.634Z pushedAt=2026-11-18T06:03:01.303Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:07:30.134Z pushedAt=2026-12-21T06:39:04.336Z nl=2 -->
 
 During compilation, a loop is compiled into control flow, while the loop body is transformed into compute flow, corresponding to `kernel_aicpu` and `kernel_aicore`, respectively. `kernel_aicpu` is responsible for executing the control flow, creating `kernel_aicore` tasks, including memory allocation and preparation of execution parameters. It also analyzes input/output dependencies to merge multiple `kernel_aicore` tasks into a larger scheduling unit, and then submits this unit to the scheduler for execution.
 
@@ -49,9 +49,9 @@ def loop_unroll(start, end, step=1, name=None, idx_name=None,
 
    In principle, if multiple `i` values can be processed at a time, using `loop_unroll` is more efficient; if only one `i` can be processed at a time, `loop` should be used.
 
-5. `submit_before_loop`: Whether to submit a task before the loop starts. Default value: `False`. If it is set to `True`, the task preceding the loop is submitted to the scheduling queue first and waits for subsequent tasks to complete before starting execution. **Excessive use of `submit_before_loop` increases scheduling overhead**. It is recommended to set it to `True` only when necessary.
+5. `submit_before_loop`: Indicates whether to submit the task before the loop starts. It defaults to `False`. If it is set to `True`, the task before the loop is submitted to the scheduling queue first and starts executing only after subsequent tasks are completed. **Setting `submit_before_loop` too frequently increases scheduling overhead**, so it is recommended to set it to `True` only when necessary.
 
-6. Impact of `unroll_list` on `pypto.cond`: Typically, a loop contains one `pypto.cond`, which generates two branches. When the unroll count is 4, 2⁴ = 16 path branches are generated. Each branch usually requires separate compilation, which significantly increases compilation time and the amount of compiled code. To support compilation optimization of the key operator FA, two special functions, `pypto.is_loop_begin()` and `pypto.is_loop_end()`, are provided for optimizing conditional branches.
+6. Impact of `unroll_list` on `pypto.cond`: Typically, a loop contains one `pypto.cond`, which produces two branches. When the unroll count is 4, it produces 2⁴ = 16 path branches. Each branch usually needs to be compiled separately, which greatly increases the compilation time and the amount of compiled code. To support compilation optimization of the key operator FA, two special functions, `pypto.is_loop_begin()` and `pypto.is_loop_end()`, are provided to optimize conditional branches.
 
 7. Considering that applying `loop_unroll` to an outer loop does not increase the loop body size, unrolling is currently supported only for the innermost loop.
 

@@ -66,11 +66,11 @@ Based on the "data move-in → compute → data move-out" flow of Tile computati
 
 Use @pypto_pro.language.vector_function to declare a VF function. The function body is implicitly in the VF execution domain, where vf.* operations are used to load, compute, and store registers. The type of the Tile parameter is inferred at the call site.
 
-vf.* operations can only be used inside VF functions. Even when placed inside pypto_pro.language.section_vector(), they still need to be invoked through a VF function.
+`vf.*` operations can only be used inside VF functions. Even when placed inside pypto_pro.language.section_vector(), they still need to be invoked through a VF function.
 A VF function can call other VF functions and use scalar expressions, pypto_pro.language.range loops, and scalar pypto_pro.language.min, pypto_pro.language.max, and pypto_pro.language.const.
-Other pypto_pro.language.* calls (including Tile operations, synchronization operations, and pypto_pro.language.section_vector()/pypto_pro.language.section_cube()) should be placed outside VF functions,
+Other `pypto_pro.language.*` calls (including Tile operations, synchronization operations, and pypto_pro.language.section_vector()/pypto_pro.language.section_cube()) should be placed outside VF functions,
 and the required results should be passed in as parameters. The same applies to next()/current()/previous() of TileGroup: advancing the cursor produces scalar operations,
-which cannot enter the VF execution domain. You should select the Tile on the calling side and pass it in as a parameter. pypto_pro.language.DT_* and enumeration constants can still be used inside VF functions.
+which cannot enter the VF execution domain. You should select the Tile on the calling side and pass it in as a parameter. `pypto_pro.language.DT_*` and enumeration constants can still be used inside VF functions.
 When the execution domain restriction is violated, the frontend parser reports an error at the corresponding call site.
 
 ```python

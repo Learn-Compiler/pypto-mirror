@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.warp_shfl_up
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:54:07.187Z pushedAt=2026-12-21T06:38:38.244Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Shuffle scalar data within a warp so that each lane reads the value held by the lane whose ID is delta smaller than its own. For example, when delta is 1, lane 1 reads the value of lane 0. This API does not require data to be transferred through the Unified Buffer (UB) and is commonly used for prefix sum computation and data reuse between adjacent lanes.
 
@@ -63,8 +65,8 @@ WARP_SIZE = 32
 
 @pl.vector_function(mode="simt", max_threads=WARP_SIZE)
 def warp_shfl_up_example(
-    values: pl.Tensor[[1, WARP_SIZE], pl.DT_FP32],
-    output: pl.Tensor[[1, WARP_SIZE], pl.DT_FP32],
+    values,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     warp_width = pl.simt.warp_size()

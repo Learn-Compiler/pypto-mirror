@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.syncthreads
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:51:26.235Z pushedAt=2026-12-21T06:38:38.233Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Sets a barrier at the thread block level. The threads continue to execute only after all threads in the current thread block reach the barrier. Writes to shared memory before the barrier are visible to threads in the current thread block after the barrier.
 
@@ -50,7 +52,7 @@ THREADS = 128
 
 @pl.vector_function(mode="simt", max_threads=THREADS)
 def exchange_after_syncthreads(
-    out: pl.Tensor[[1, THREADS], pl.DT_UINT32],
+    out,
     shared,
 ):
     tid = pl.simt.linear_thread_idx()

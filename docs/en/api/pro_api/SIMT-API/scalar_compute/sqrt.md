@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.sqrt
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:50:31.688Z pushedAt=2026-12-21T06:38:38.228Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the principal square root of the source operand. The formula is as follows:
 
@@ -54,9 +56,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def vector_length(
-    x: pl.Tensor[[1, 256], pl.DT_FP32],
-    y: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_FP32],
+    x,
+    y,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     squared = x[0, tid] * x[0, tid] + y[0, tid] * y[0, tid]

@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.tanh
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:50:35.079Z pushedAt=2026-12-21T06:38:38.228Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the hyperbolic tangent of the source operand. The computation formula is as follows:
 
@@ -55,9 +57,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def gate(
-    source: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_FP32],
-    scale: pl.DT_FP32,
+    source,
+    output,
+    scale,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.tanh(source[0, tid] * scale)

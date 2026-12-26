@@ -14,6 +14,7 @@ PyPTO (pronounced "pai p-t-o") is an efficient operator programming framework fo
 ![](./figures/pypto_architecture.svg)
 
 The overall architecture of PyPTO is shown in the preceding figure. PyPTO is an operator programming framework built on the PTO ISA, and it includes the following:
+
 - Compile-time framework, which converts the operators written by developers into high-performance binary code. It consists of the following:
     - Frontend (PyPTO Tensor and PyPTO Pro): provides user programming interfaces.
     - Compilation optimization phase, which consists of the following:
@@ -24,6 +25,7 @@ The overall architecture of PyPTO is shown in the preceding figure. PyPTO is an 
 - Runtime framework, which implements efficient scheduled execution of binary code. The runtime framework mainly consists of multi-level Machine components.
 
 To facilitate debugging and tuning for developers, the PyPTO programming framework also provides a toolchain, including:
+
 - IDE: provides visualized debugging and tuning capabilities.
 - Precision tool: used to locate precision issues.
 - Simulation tool: used to implement simulation in the absence of hardware.
@@ -80,6 +82,15 @@ PyPTO Tensor adopts "decoupling algorithm expression from hardware execution" as
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id7 -->
+- Kirin9030 processor products: Supported
+<!-- end id7 -->
+<!-- npu="x90" id8 -->
+- KirinX90 processor products: Supported
+<!-- end id8 -->
+<!-- npu="9050" id11 -->
+- Kirin9050 processor products: Supported
+<!-- end id11 -->
 
 ## PyPTO Pro
 
@@ -132,3 +143,12 @@ PyPTO Pro allows developers to write Kernels in Python while retaining control o
 <!-- npu="910b" id6 -->
 - Atlas A2 products: Not supported
 <!-- end id6 -->
+<!-- npu="9030" id9 -->
+- Kirin 9030 processor products: Not supported
+<!-- end id9 -->
+<!-- npu="x90" id10 -->
+- Kirin X90 processor products: Not supported
+<!-- end id10 -->
+<!-- npu="9050" id12 -->
+- Kirin 9050 processor products: Not supported
+<!-- end id12 -->

@@ -21,7 +21,7 @@ For more examples, see the sample code in the `examples/` directory.
 
 ## Viewing Results
 
-After this basic sample runs successfully, compilation and running outputs are generated in the `${work_path}/output/` directory. The outputs include the [compute graph](../../zh/guide/appendix/glossary.md) and [swimlane diagram](../../zh/guide/appendix/glossary.md). You can view the compute graph and swimlane diagram in VS Code and associate them with the code by using the PyPTO Toolkit plugin. For details about how to use the Toolkit, refer to [Quick Start - Viewing the Compute Graph](../../zh/guide/quick_start/tensor/quick_start.md) and [Quick Start - Viewing the Swimlane Diagram](../../zh/guide/quick_start/tensor/quick_start.md)
+After this basic sample runs successfully, compilation and running outputs are generated in the `${work_path}/output/` directory. The outputs include the [compute graph](../../en/guide/appendix/glossary.md) and [swimlane diagram](../../en/guide/appendix/glossary.md). You can view the compute graph and swimlane diagram in VS Code and associate them with the code by using the PyPTO Toolkit plugin. For details about how to use the Toolkit, refer to [Quick Start - Viewing the Compute Graph](../../en/guide/quick_start/tensor/quick_start.md) and [Quick Start - Viewing the Swimlane Diagram](../../en/guide/quick_start/tensor/quick_start.md)
 
 ## Quick Start
 

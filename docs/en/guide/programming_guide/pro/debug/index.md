@@ -1,12 +1,11 @@
 # Debugging and Tuning
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T02:09:54.452Z pushedAt=2026-11-18T06:03:01.342Z nl=1 -->
+<!-- md-trans-meta sourceCommit=190029905567a93ad68233d387bf4dfde019ac15 translatedAt=2026-12-08T01:15:57.467Z pushedAt=2026-12-21T06:39:04.345Z nl=2 -->
 
 ```{toctree}
 :maxdepth: 1
 :titlesonly:
 
-functional_debugging
-sanitizer
-performance_optimization
+ai_core/index
+aicpu/index
 ```

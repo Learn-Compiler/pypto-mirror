@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.rsqrt
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:49:27.015Z pushedAt=2026-12-21T06:38:38.221Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the reciprocal of the square root of the source operand. The computation formula is as follows:
 
@@ -54,9 +56,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def normalize_scale(
-    sum_of_squares: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_FP32],
-    epsilon: pl.DT_FP32,
+    sum_of_squares,
+    output,
+    epsilon,
 ):
     tid = pl.simt.linear_thread_idx()
     safe_value = pl.simt.max(sum_of_squares[0, tid], epsilon)

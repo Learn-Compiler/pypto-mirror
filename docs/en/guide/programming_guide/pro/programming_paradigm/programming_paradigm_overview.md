@@ -1,6 +1,6 @@
 # Programming Paradigm Overview
 
-<!-- md-trans-meta sourceCommit=df395348283af93d277845fb0518b3abec019a53 translatedAt=2026-11-15T02:31:22.706Z pushedAt=2026-11-18T06:03:01.378Z nl=2 -->
+<!-- md-trans-meta sourceCommit=315754867d9a6731dd5a021a90d7b4f687db500b translatedAt=2026-12-08T01:36:10.918Z pushedAt=2026-12-21T06:39:04.361Z nl=2 -->
 
 PyPTO Pro uses Python syntax to write kernels that run on the NPU. Developers can describe data at different storage levels through Tensor and Tile, partition tasks using multi-core SPMD, and select SIMD, SIMT, or a combination of the two parallel approaches based on computation characteristics.
 
@@ -63,6 +63,12 @@ SIMT is suitable for scenarios that require per-thread control or are difficult 
 
 A typical SIMT computation first defines a SIMT function, partitions data by thread index, and then uses scalar computation, synchronization, or atomic APIs to complete per-thread processing. For details, see [SIMT programming paradigm](SIMT/programming_paradigm.md).
 
+## AI CPU (Control CPU Serial Tasks)
+
+PyPTO Pro supports kernels that run on the AI CPU. An AI CPU kernel is used to compute scheduling information at runtime, such as the tiling core partitioning strategy, task partitioning, and runtime value dependencies. After the AI CPU completes the computation of the scheduling strategy, it passes the output tensor as input to the AI Core, allowing the AI Core to execute the computation task according to the given plan.
+
+An AI CPU kernel is declared through the mode="aicpu_kernel" of pypto_pro.language.jit. For details, see [AI CPU Programming Overview](AICPU/programming_paradigm.md).
+
 ## AI Core Hardware Fundamentals
 
 An AI processor contains multiple AI Cores, which can process different data shards in parallel. Each AI Core contains units such as Scalar, Vector, Cube, on-chip memory, and data movement:
@@ -95,5 +101,6 @@ It is recommended to continue reading the following:
 - [PyPTO Pro Quick Start](../../../quick_start/pro/index.md): Learn the Kernel definition, compilation, and running process through a complete operator example.
 - [SIMD Programming](SIMD/index.md): Learn about SPMD multi-core parallelism, Tile programming, SIMD vector computation, and cube computation.
 - [SIMT Programming](SIMT/index.md): Learn about the thread architecture, memory hierarchy, SIMT functions, synchronization, and atomic operations.
+- [AI CPU Programming](../aicpu_development/index.md): Learn about scheduling-related scalar computation operations of AI CPU kernels, such as tiling partitioning and value dependency computation.
 - [Kernel Function](../development/kernel_function.md): Learn about Kernel parameters, the actual number of cores, and the launch method.
 - [Compilation and Execution](../development/compilation_and_execution/index.md): Learn about JIT compilation and offline binary compilation.

@@ -1,5 +1,7 @@
 # pypto.set\_pass\_options
 
+<!-- md-trans-meta sourceCommit=cac7b711981df8b2a96dfe7f21b5f2cd9f1de9f7 translatedAt=2026-12-08T01:59:00.345Z pushedAt=2026-12-21T06:38:38.257Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -11,8 +13,17 @@
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id24 -->
+- Kirin 9030 processors: Supported
+<!-- end id24 -->
+<!-- npu="x90" id25 -->
+- Kirin X90 processors: Supported
+<!-- end id25 -->
+<!-- npu="9050" id26 -->
+- Kirin 9050 processors: Supported
+<!-- end id26 -->
 
-## Description
+## Function Description
 
 Modifies optimization parameters of a Pass. It is mainly used to dynamically modify the runtime parameter configuration of a specific Pass based on the specified tuning strategy in the compilation process, thereby implementing refined control and debugging.
 
@@ -40,6 +51,7 @@ set_pass_options(*,
 | cube_nbuffer_setting    | Input     | Meaning: Graph merging parameter, which is used to configure the number of AIC subgraphs with the same structure to be merged.<br> Description: This parameter is used to merge AIC subgraphs with the same structure. When this parameter and cube_l1_reuse_setting are configured together, the subgraphs related to cube_l1_reuse_setting are merged first, and then the subgraphs related to this parameter are merged.<br><br>Type: dict[str, int] The following two key formats are supported:<br> 1. **Function-level key**: The string `"func{magic}_{order}"` or `"DEFAULT"` is used for refined configuration between different root functions. The graph merging information is directly displayed in the hashOrder-hint field of the swimlane diagram (including subGraphCount, which indicates the number of subgraphs before merging. The merging degree can be matched based on the number of cores). For details, see **Function-Level Configuration** below.<br> 2. **Semantic label key**: Control by semantic label (For details, see **Semantic Label Key Configuration** below.)<br> Options:<br>{"DEFAULT": 1}: Skip AIC subgraph merging.<br> {} (empty dictionary): Explicitly enable automatic merging.<br> {"DEFAULT": N, "func8_0": N2}: Manual merging. The default granularity is N.<br>Default value: {"DEFAULT": 1}. AIC subgraph merging is skipped by default.<br> Affected Pass scope: L1CopyInReuseMerge|
 | sg_set_scope            | Input     | Meaning: Manually controls the subgraph tiling parameters.<br> Description: By assigning a scope to an operation, adjacent operations with the same scope ID (not -1) are forcibly merged into the same subgraph, overriding the automatic partitioning result of the tiling algorithm.<br> Type: `Tuple[int, bool, bool]` or `int`<br> **Format of the tuple**: `(scope_id, allow_parallel_merge, allow_cross_scope_merge)`. The meaning of each field is as follows:<br> - `scope_id` (int): Scope ID. The value ranges from –1 to 2147483647. Adjacent operations with the same scope ID are merged into the same subgraph. The value -1 indicates that the operations are not involved in scope merging, and the subgraph partitioning is determined by the tiling algorithm.<br> - `allow_parallel_merge` (bool): Controls the merging mode of operations with the same scope_id. The value can be True or False.<br>&emsp;&emsp;False (default): Only operations that are connected upstream and downstream can be merged into the same subgraph. That means operations can be merged into the same subgraph only when the output of operation A is used as the input of operation B.<br>&emsp;&emsp;True: Operations with the same scope ID in parallel branches (without data dependency) can be merged into the same subgraph.<br> - `allow_cross_scope_merge` (bool): Controls whether a subgraph with a scope can be merged with a subgraph without a scope (scope_id=-1) to expand the scope subgraph. The value can be True or False.<br>&emsp;&emsp;False (default): A subgraph with a scope is independent and is not merged with other subgraphs.<br>&emsp;&emsp;True: A subgraph with a scope can be merged with a subgraph whose scope ID is -1 (scope_id=-1). Subgraphs with different scope IDs cannot be merged.<br> **int format**: When a single int is passed, it is equivalent to `(scope_id, False, False)`, which means that only scope_id is set. Parallel branch merging and cross-scope merging are not allowed.<br> Default value: (-1, False, False)<br> Affected Pass scope: GraphPartition<br> Suggestions: (1) The view operation and its corresponding compute operation must be configured with the same scope_id. (2) The Reshape operation is special. In some scenarios, it is independently formed as a subgraph. In this case, manually control of the merging behavior may fail.|
 | sg_set_ooo_scope            | Input     | Meaning: Controls the OoO scheduling in the MIX subgraph.<br> Description: By assigning an OoO scope (ooo_scope) to an operation, adjacent operations with the same ooo_scope_id (not -1) are forcibly merged into the same ooo_task. This ensures that adjacent operations with the same ooo_scope_id (not -1) are as close as possible in the pipeline generated by OoO scheduling. Parallel branch merging and merging across OoO scopes are not allowed. Operations with different loop counts cannot be merged.<br> Type: `int`, that is, setting ooo_scope_id<br> Default value: **-1**<br> Value range: -1 or 1 to 10000<br> `ooo_scope_id`: ooo_scope identifier. Adjacent operations with the same ooo_scope_id are merged into the same ooo_task. The value -1 indicates that the operations are not involved in ooo_scope merging, and the ooo_task partitioning is determined by the tiling algorithm.<br> Affected Pass scope: OoOSchedule<br> Configuration requirement: This function takes effect only for the MIX subgraph. If this function is used together with loop unroll, the unroll value cannot be greater than 10000. This parameter will be discarded in later versions.|
+| experimental            | Input      | Meaning: experimental Pass option used to configure tuning parameters that are still in the experimental stage. <br> Description: This parameter is an experimental feature and may be adjusted or removed in subsequent versions. It is not recommended to rely on it in services that require long-term stability.<br><br>Type: `Dict[str, int]`, which currently supports the following keys:<br> - `sg_set_atomic_scope` (int): sets an indivisible atomic scope for subsequent Operations, affecting VF fusion, OoO scheduling, on-chip buffer reuse, synchronization insertion, mix subgraph partition, and loop grouping. It is mutually exclusive with `sg_set_ooo_scope` and is not allowed to be set simultaneously; otherwise, a compilation error is reported.<br> - `gm_ordered_reuse_min_parallelism` (int): after memory reuse tokens are inserted, requires the root CALL partial order to retain at least the minimum parallel width. -1 indicates that this constraint is disabled (default), 0 is equivalent to 1, and a positive value indicates that at least the specified number of pairwise independent CALLs are retained; if the initial width is already not greater than this value, proactive memory reuse is skipped. Note: the graph parallel width is not directly equivalent to the actual performance on the device. When the value is None, this value remains unchanged.<br><br> Default value: None <br> Value example: `{"sg_set_atomic_scope": 1}` or `{"gm_ordered_reuse_min_parallelism": 4}` <br> Affected Pass scope: VFFusion, OoOSchedule, subgraph partition, memory reuse, and others (related to the specific key)|
 | ooo_sched_mode            | Input     | Meaning: Controls the OoO scheduling in the MIX subgraph.<br> Description: Sets the pipeline scheduling mode of ooo_task in the MIX subgraph.<br> Type: `str`<br> Default value: ""<br> Value range: {"", "GAPMIN", "HLF"}<br> Affected Pass scope: OoOSchedule<br> Configuration description: If the value is "" (default), the scheduling based on topological order traversal (GapMin scheduling) and local search (local-search) is used. If the value is "GAPMIN", only the GapMin scheduling is performed, and the local search is skipped. If the value is "HLF", the Highest Level First (HLF) scheduling is used (EFT insertion scheduling is performed after tasks are sorted in descending order by the length of their longest path to the sink).|
 | sg_set_tunevf_mode           | Input     | Meaning: Controls the behavior of the Vector Fusion (VF) tuning Pass.<br> Description: This parameter controls the execution behavior of the TuneTileOpSeqForVF and TuneSyncForVF Passes.<br> Type: `int`<br> Default value: 0<br> Value range: {0, 1, 2}<br> - 0: Balanced mode. The operator sequence is automatically adjusted based on the operator sequence output by the OoO Pass, and the overall performance gains of the pipeline and VF are automatically balanced.<br> - 1: Instruction pipeline first mode. The operation sequence determined by the OoO Pass is not changed.<br> - 2: VF first mode. The performance gains are not evaluated through performance modeling. The operation sequence is adjusted to ensure that VF can be performed in a larger scope. This mode affects only the NeedAdjustOpSeq judgment in TuneSyncForVF and does not affect TuneTileOpSeqForVF.<br> Affected Pass scope: TuneTileOpSeqForVF and TuneSyncForVF|
 
@@ -65,6 +77,15 @@ None
    <!-- npu="910b" id103 -->
    - Atlas A2 products: vec_nbuffer_setting, cube_l1_reuse_setting and cube_nbuffer_setting are supported. sg_set_scope supports the scope configuration of pure Vector or Cube, but does not support the scope configuration in the hybrid CV scenario. sg_set_ooo_scope, ooo_sched_mode and sg_set_tunevf_mode are not supported (because CV Mix graph merging is not supported).
    <!-- end id103 -->
+   <!-- npu="9030" id104 -->
+   - Kirin 9030 processors: sg_set_ooo_scope, ooo_sched_mode, and sg_set_tunevf_mode are supported. vec_nbuffer_setting, cube_l1_reuse_setting, cube_nbuffer_setting, and sg_set_scope are not supported (Kirin processors do not support graph sharding).
+   <!-- end id104 -->
+   <!-- npu="x90" id105 -->
+   - Kirin X90 processors: sg_set_ooo_scope, ooo_sched_mode, and sg_set_tunevf_mode are supported. vec_nbuffer_setting, cube_l1_reuse_setting, cube_nbuffer_setting, and sg_set_scope are not supported (Kirin processors do not support graph sharding).
+   <!-- end id105 -->
+   <!-- npu="9050" id106 -->
+   - Kirin 9050 processors: sg_set_ooo_scope, ooo_sched_mode, and sg_set_tunevf_mode are supported. vec_nbuffer_setting, cube_l1_reuse_setting, cube_nbuffer_setting, and sg_set_scope are not supported (Kirin processors do not support graph sharding).
+   <!-- end id106 -->
 
 ## Examples
 
@@ -144,7 +165,7 @@ Value (N): Indicates the merging granularity.<br>
 The priority of string keys is **higher than** the default configuration of function-level keys. The process is as follows:<br>
 
 1. First, determine the basic merging granularity of each homogeneous subgraph group based on the function-level key (`func{magic}_{order}` / `DEFAULT`).<br>
-2. Then, directly replace the value of the string key with the merging granularity of the corresponding subgraph group (rather than taking the maximum value).<br>
+2. Then, **directly replace** the value of the string key with the merging granularity of the corresponding subgraph group (rather than taking the maximum value).<br>
 3. When multiple different string labels point to the same homogeneous subgraph group, the maximum value among these label values is used.<br>
 
 #### Semantic Label Behavior of vec_nbuffer_setting / cube_nbuffer_setting
@@ -276,7 +297,7 @@ pypto.set_pass_options(sg_set_ooo_scope=-1)
 pypto.set_pass_options(sg_set_scope=-1)
 ```
 
-### Description of sg_set_tunevf_mode
+### Function Description of sg_set_tunevf_mode
 
 #### Configuration Examples
 

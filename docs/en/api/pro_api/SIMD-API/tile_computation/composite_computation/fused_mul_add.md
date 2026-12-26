@@ -40,7 +40,7 @@ None.
 
 ## Examples
 
-### Compute c = a × c + b.
+### Compute c = a × c + b
 
 ```python
 import pypto_pro.language as pl

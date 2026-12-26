@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.fmod
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:44:38.806Z pushedAt=2026-12-21T06:38:38.195Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the floating-point remainder of dividing one DT_FP32 scalar by another. For finite inputs and non-zero rhs, their mathematical semantics is as follows:
 
@@ -64,9 +66,9 @@ THREADS = 128
 
 @pl.vector_function(mode="simt", max_threads=THREADS)
 def calculate_remainder(
-    lhs: pl.Tensor[[1, THREADS], pl.DT_FP32],
-    rhs: pl.Tensor[[1, THREADS], pl.DT_FP32],
-    output: pl.Tensor[[1, THREADS], pl.DT_FP32],
+    lhs,
+    rhs,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.fmod(lhs[0, tid], rhs[0, tid])

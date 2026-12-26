@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.log2
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:46:28.581Z pushedAt=2026-12-21T06:38:38.205Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the base-2 logarithm of the source operand. The computation formula is as follows:
 
@@ -53,9 +55,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def binary_log(
-    source: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_FP32],
-    epsilon: pl.DT_FP32,
+    source,
+    output,
+    epsilon,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.log2(pl.simt.max(source[0, tid], epsilon))

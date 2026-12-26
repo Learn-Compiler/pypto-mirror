@@ -1,12 +1,12 @@
 # F9XXXX
 
-<!-- md-trans-meta sourceCommit=c757335981cdfedb9fcaea5bed6c066a8dc94f1f translatedAt=2026-11-15T01:53:32.981Z pushedAt=2026-11-18T06:03:01.328Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:09:41.793Z pushedAt=2026-12-21T06:39:04.338Z nl=2 -->
 
 ## F91001 INVALID_CONFIG
 
 **Error Description**
 
-The configuration parameters passed in do not meet the simulator requirements, including the configuration string format not matching the `key=value` specification, the configuration name missing the `.` hierarchy delimiter, or the number of AI CPU cores not equal to the total AIC and AIV count.
+The passed-in configuration parameters do not conform to the simulator requirements, including the configuration string format not matching the `key=value` specification, the configuration name missing the `.` hierarchy delimiter, and the number of AI CPU cores not equal to the sum of AIC and AIV.
 
 **Possible Causes**
 

@@ -1,5 +1,7 @@
 # pypto_pro.language.getval
 
+<!-- md-trans-meta sourceCommit=b0d1574f26eb610317ac25862c15c38f7e2d1e6e translatedAt=2026-12-08T01:34:07.271Z pushedAt=2026-12-21T06:38:38.159Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,9 +14,9 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
-Reads the value of a single element at a specified linear offset from a Tile or Tensor and returns a scalar. The corresponding implementation is selected based on the type of the first parameter (Tile or Tensor).
+Reads the value of a single element at a specified linear offset in a Tile or Tensor and returns a scalar. The corresponding implementation is selected based on the type of the first parameter (Tile or Tensor).
 
 ## Prototype
 
@@ -24,18 +26,18 @@ pypto_pro.language.getval(container: Tile | Tensor, offset: int) -> Scalar
 
 ## Parameters
 
-| Parameter| Input/Output| Description|
+| Parameter | Input/Output | Description |
 |---|---|---|
-| container | Input| Source operand, of the Tile or Tensor type, from which a single element is read. A Tile must reside in UB and a Tensor is a GM Tensor. Integer or floating-point types that can participate in scalar expressions are supported. Low-precision types used only for storage, such as DT_FP4, DT_FP4E2M1, DT_FP4E1M2, DT_FP8E4M3FN, DT_FP8E5M2, DT_FP8E8M0, DT_INT4, DT_UINT4, DT_HF4, and DT_HF8, are not supported.|
-| offset | Input| Read position, expressed as a linear offset in elements. Integer constants or runtime integer scalar expressions (including loop variables) are supported. The value range is 0 ≤ offset < total number of elements. Behavior is undefined when out of range. You can also use `container[i]` or `container[i, j, ...]` to read by coordinates, in which case the compiler converts the subscripts to a linear offset. The number of subscripts must match the rank of the container.|
+| container | Input | Source operand of Tile or Tensor type, from which a single element is read. The element type must be an integer or floating-point type that can participate in scalar expressions. Low-precision types used only for storage, such as DT_FP4, DT_FP4E2M1, DT_FP4E1M2, DT_FP8E4M3FN, DT_FP8E5M2, DT_FP8E8M0, DT_INT4, DT_UINT4, DT_HF4, and DT_HF8, are not supported.<br>- **AI Core Kernel**: The Tile must reside in UB; the Tensor is a GM Tensor.<br>- **AI CPU Kernel** (mode="aicpu_kernel"): container supports only Tensor. Passing a Tile is rejected (the AI CPU Kernel does not support Tile programming and can only read and write GM Tensor directly). Only the function call form is supported. Tensor object method calls (such as `t.size()`) and other APIs that accept Tensor raise NotSupported at the parsing stage. DT_BF16 and DT_FP16 are not supported. When the container element type is DT_BF16 or DT_FP16, the frontend raises NotSupported at the parsing stage and locates the expression (only DT_FP32 is supported for floating-point types). For the overall constraints, see [Kernel Function Creation](../../../../guide/programming_guide/pro/aicpu_development/kernel_function.md). |
+| offset | Input | Read position, expressed as a linear offset in elements. Supports an integer constant or a runtime integer scalar expression (including loop variables). The value range is 0 ≤ offset < total number of elements; out-of-range behavior is undefined. You can also use `container[i]` or `container[i, j, ...]` to read by coordinates. The compiler converts the indices to a linear offset. The number of indices must be consistent with the rank of the container. |
 
 ## Return Value
 
-When the element type of container is an integer type other than DT_UINT64, a scalar of type DT_INT64 is returned uniformly. In other cases, a scalar of the same type as the container element type is returned.
-The container[i, j, ...] read in the SIMD context also follows this rule.
+When the container element type is an integer type other than DT_UINT64, a scalar of type DT_INT64 is returned uniformly. In other scenarios, a scalar consistent with the container element type is returned.
+The `container[i, j, ...]` read in the SIMD context also follows this rule.
 
-In SIMT entry functions and their SIMT helper functions, when reading an element using container[i, j, ...], the returned scalar preserves the element type of container without integer promotion, so that it can be used directly in SIMT operations that require exact type matching.
-Explicitly calling pypto_pro.language.getval is not supported in SIMT functions. Use the subscript syntax described above instead.
+In a SIMT entry function and its SIMT helper functions, when `container[i, j, ...]` is used to read an element, the returned scalar preserves the container element type without integer promotion, so that it can be used directly in SIMT operations that require exact type matching.
+Explicit calls to pypto_pro.language.getval are not supported in SIMT functions. Use the index syntax described above instead.
 
 ## Constraints
 

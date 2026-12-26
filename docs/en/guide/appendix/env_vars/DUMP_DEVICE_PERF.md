@@ -1,10 +1,10 @@
 # DUMP_DEVICE_PERF
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T01:28:31.995Z pushedAt=2026-11-18T06:03:01.281Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:04:27.462Z pushedAt=2026-12-21T06:39:04.330Z nl=2 -->
 
 ## Description
 
-Enables joint AI CPU/AI Core performance data collection. When enabled, the framework collects end-to-end latency data during AI CPU scheduling and AI Core execution, and prints relevant performance statistics to the device. The collection results are saved to the `output/output_timestamp/` directory.
+Enables joint performance data collection for AI CPU and AI Core. After it is enabled, the framework collects end-to-end latency data during AI CPU scheduling and AI Core execution, and can display the data on the terminal screen to output relevant performance statistics. The collection results are written to the `output/output_timestamp/` directory.
 
 - Type: string
 - Value range: `true` (enabled), `false`, or unset (disabled)
@@ -35,3 +35,12 @@ python tools/scripts/machine_perf_trace.py analyze output/output_<timestamp>/mac
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id4 -->
+- Kirin 9030 processor products: Not supported
+<!-- end id4 -->
+<!-- npu="x90" id5 -->
+- KirinX90 processor products: Not supported
+<!-- end id5 -->
+<!-- npu="9050" id6 -->
+- Kirin 9050 processor products: Not supported
+<!-- end id6 -->

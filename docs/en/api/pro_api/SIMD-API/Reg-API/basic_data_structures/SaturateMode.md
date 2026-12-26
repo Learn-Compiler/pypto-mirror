@@ -1,5 +1,7 @@
 # SaturateMode
 
+<!-- md-trans-meta sourceCommit=51624a70fc09834a47919c6693137e680f98fda0 translatedAt=2026-12-08T01:27:29.100Z pushedAt=2026-12-21T06:38:38.152Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,15 +14,15 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
-SaturateMode defines the saturation handling mode used by [vf.astype](../type_conversion/astype.md) during narrowing type conversion. It controls the handling strategy when the source data exceeds the representable range of the destination type.
+**SaturateMode** defines the saturation mode for narrowing type conversion in [vf.astype](../type_conversion/astype.md) and Tile-level [cast](../../tile_computation/type_conversion/cast.md). It controls the handling strategy when source data exceeds the representable range of the target type. The two APIs have different default values: **vf.astype** defaults to **OFF**; **cast** takes a default value based on the conversion path (**ON** for most paths). For details, see the cast API document.
 
 ## Prototype
 
 ```python
 class SaturateMode(enum.Enum):
-     OFF = ...  # Non-saturation mode (default). Values beyond the range are truncated or the behavior varies depending on the conversion scenario.
+     OFF = ...  # Non-saturation mode (default for vf.astype), with clamping of out-of-range values or behavior varying by conversion scenario.
      ON = ...  # Saturation mode. Values beyond the range are truncated to the maximum or minimum value of the destination type.
 ```
 

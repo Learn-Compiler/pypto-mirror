@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.threadfence
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:51:39.868Z pushedAt=2026-12-21T06:38:38.234Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Sets a memory fence in the device scope so that the memory access initiated by the current thread before the fence is visible to threads on the device and precedes the memory access after the fence.
 
@@ -50,14 +52,14 @@ BLOCKS = 4
 
 @pl.vector_function(mode="simt", max_threads=1)
 def publish_with_threadfence(
-    out: pl.Tensor[[1, 1], pl.DT_INT32],
-    values: pl.Tensor[[1, BLOCKS], pl.DT_INT32],
-    completed: pl.Tensor[[1, 1], pl.DT_INT32],
+    out,
+    values,
+    completed,
 ):
     block_id = pl.simt.block_idx().x
     values[0, block_id] = 1
     pl.simt.threadfence()
-    ticket = pl.simt.atomic_add(completed[0, 0], 1)
+    ticket = pl.simt.atomic_add(completed, [0, 0], 1)
     if ticket == BLOCKS - 1:
         total: pl.DT_INT32 = 0
         for index in pl.range(BLOCKS):

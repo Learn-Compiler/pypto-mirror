@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.sin
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:50:09.238Z pushedAt=2026-12-21T06:38:38.225Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the sine value of the source operand. The computation formula is as follows:
 
@@ -47,9 +49,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def sine_wave(
-    phase: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_FP32],
-    offset: pl.DT_FP32,
+    phase,
+    output,
+    offset,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.sin(phase[0, tid] + offset)

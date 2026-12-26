@@ -1,6 +1,6 @@
 # PyPTO Pro Programming
 
-<!-- md-trans-meta sourceCommit=ad5d49a59357adeaa9b0ed6b0356b12ba2999bce translatedAt=2026-11-15T03:04:07.877Z pushedAt=2026-11-18T06:03:01.414Z nl=2 -->
+<!-- md-trans-meta sourceCommit=190029905567a93ad68233d387bf4dfde019ac15 translatedAt=2026-12-08T01:39:25.734Z pushedAt=2026-12-21T06:39:04.365Z nl=2 -->
 
 ```{toctree}
 :maxdepth: 2
@@ -8,4 +8,5 @@
 
 softmax_simd
 softmax_simt
+metadata_aicpu
 ```

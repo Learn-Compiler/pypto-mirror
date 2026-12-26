@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.erfcinv
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:43:20.430Z pushedAt=2026-12-21T06:38:38.186Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the inverse function of the complementary error function, which mathematically satisfies $\operatorname{erfc}(result)=value$, and returns its floating-point approximation.
 
@@ -32,12 +34,20 @@ pypto_pro.language.simt.erfcinv(
 
 ## Constraints
 
-- This API can only be called in the SIMT kernel, SIMT vector function, or SIMT helper.
-- The domain is described in mathematical semantics, and compile-time validation is not performed on the input value range. If the input is out of the range $[0, 2]$ (including positive and negative infinity) or is NaN, NaN is returned.
+This API can only be called in the SIMT kernel, SIMT vector function, or SIMT helper.
 
 ## Return Value
 
-Returns the inverse of the complementary error function. The data type is DT_FP32. If the input is 0 or 2, positive infinity or negative infinity is returned, respectively. If the input is 1, zero is returned.
+Returns the inverse of the complementary error function. The data type is DT_FP32. The special values are listed below.
+
+| Value | Return Value |
+|---|---|
+| 0 | +Inf |
+| 2 | -Inf |
+| 1 | 0 |
+| Finite number exceeding $[0,2]$ | NaN |
+| ±Inf | NaN |
+| NaN | NaN |
 
 ## Examples
 
@@ -47,8 +57,8 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def erfcinv_example(
-    value: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    value,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.erfcinv(value[0, tid])

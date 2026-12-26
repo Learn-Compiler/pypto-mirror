@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.warp_any
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:53:21.178Z pushedAt=2026-12-21T06:38:38.239Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Determines whether there is an active lane with a true input in the current warp. This can be understood as performing a logical OR operation on the predicates of all active lanes.
 
@@ -56,7 +58,7 @@ WARP_SIZE = 32
 
 
 @pl.vector_function(mode="simt", max_threads=WARP_SIZE)
-def warp_any_example(output: pl.Tensor[[2, WARP_SIZE], pl.DT_INT32]):
+def warp_any_example(output):
     tid = pl.simt.linear_thread_idx()
     lane = pl.simt.lane_id()
     warp_size = pl.simt.warp_size()

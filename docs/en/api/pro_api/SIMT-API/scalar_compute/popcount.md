@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.popcount
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:48:14.391Z pushedAt=2026-12-21T06:38:38.214Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Counts the number of bits whose values are 1 in the binary representation of the source operand. It can be used for bitmap counting or to compute the Hamming distance between two integers in combination with bitwise XOR.
 
@@ -53,8 +55,8 @@ THREADS = 128
 
 @pl.vector_function(mode="simt", max_threads=THREADS)
 def count_bits(
-    source: pl.Tensor[[1, THREADS], pl.DT_UINT64],
-    output: pl.Tensor[[1, THREADS], pl.DT_INT32],
+    source,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.popcount(source[0, tid])

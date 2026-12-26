@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.cyl_bessel_i1
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:42:56.013Z pushedAt=2026-12-21T06:38:38.184Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the first-order modified Bessel function of the first kind.
 
@@ -58,8 +60,8 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def cyl_bessel_i1_example(
-    value: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    value,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.cyl_bessel_i1(value[0, tid])

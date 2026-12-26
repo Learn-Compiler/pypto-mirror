@@ -1,5 +1,7 @@
 # pypto.log10
 
+<!-- md-trans-meta sourceCommit=be95c5b664899fc5cca80507de91035d8dcb622a translatedAt=2026-12-08T02:06:16.128Z pushedAt=2026-12-21T06:38:38.260Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -11,8 +13,17 @@
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id4 -->
+- Kirin 9030 processors: Not supported
+<!-- end id4 -->
+<!-- npu="x90" id5 -->
+- Kirin X90 processors: Not supported
+<!-- end id5 -->
+<!-- npu="9050" id6 -->
+- Kirin 9050 processors: Not supported
+<!-- end id6 -->
 
-## Description
+## Function Description
 
 Performs a base-10 logarithmic operation on input.
 
@@ -24,10 +35,10 @@ pypto.log10(input, precision_type=pypto.PrecisionType.INTRINSIC) -> Tensor
 
 ## Parameters
 
-| Parameter| Type| Description|
+| Parameter | Input/Output | Description |
 |:-----|:-----|:-----|
-| input | Tensor | Source operand.<br>Supported type: Tensor.<br>Supported data types of a tensor: DT_FP32, DT_FP16, and DT_BF16.<br>Supported dimensions: 1 to 4.<br>Empty tensors are not supported. The shape size must not exceed 2147483647 (INT32_MAX).|
-| precision_type | (Optional) PrecisionType| Precision mode of the logarithmic operation. The default value is `PrecisionType.INTRINSIC`.<br>**INTRINSIC**: directly uses chip instructions for computation, which is faster.<br>**HIGH_PRECISION**: uses a higher-precision computation method to reduce precision loss.|
+| input | Input | Source operand.<br>Supported type: Tensor.<br>Supported data types of Tensor: DT_FP32, DT_FP16, DT_BF16.<br>Supported dimensions: 1 to 4 dimensions.<br>Empty tensors are not supported. The shape size is not greater than 2147483647 (INT32_MAX). |
+| precision_type | Input | Optional parameter of the PrecisionType type.<br>Precision mode of the logarithm operation. The default value is `PrecisionType.INTRINSIC`.<br>**INTRINSIC**: Directly uses chip instructions for computation, which is faster.<br>**HIGH_PRECISION**: Uses a higher-precision computation method to reduce precision loss. |
 
 ## Return Value
 

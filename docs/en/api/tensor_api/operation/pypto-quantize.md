@@ -1,5 +1,7 @@
 # pypto.quantize
 
+<!-- md-trans-meta sourceCommit=f44a5cf4e5a646ce2813c5e02b5d826e6e0ad198 translatedAt=2026-12-08T02:12:19.334Z pushedAt=2026-12-21T06:38:38.264Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -11,16 +13,25 @@
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id4 -->
+- Kirin9030 processor products: not supported
+<!-- end id4 -->
+<!-- npu="x90" id5 -->
+- KirinX90 processor products: not supported
+<!-- end id5 -->
+<!-- npu="9050" id6 -->
+- Kirin9050 processor products: not supported
+<!-- end id6 -->
 
-## Description
+## Function Description
 
-Converts high-precision floating-point data into a low-precision format. Currently, the following conversions are supported:
+Converts high-precision floating-point data to a low-precision format. Currently supported:
 
-- Converts an input DT_FP32 tensor into a DT_INT8 tensor through symmetric quantization.
+- Converts an input DT_FP32 tensor to a DT_INT8 tensor through symmetric quantization.
   $$
   \text{dst} = round(\text{input} * \text{scale})
   $$
-- Converts an input DT_FP32 tensor into a DT_UINT8 tensor through asymmetric quantization.
+- Converts an input DT_FP32 tensor to a DT_UINT8 tensor through asymmetric quantization.
   $$
   \text{dst} = round(\text{input} * \text{scale} + \text{zero\_points})
   $$
@@ -33,21 +44,31 @@ quantize(input: Tensor, scale: Tensor, otype: DataType, axis: int, zero_points: 
 
 ## Parameters
 
-| Parameter| Input/Output| Description                                                                |
-|--------|-----------|----------------------------------------------------------------------|
-| input  | Input     | Source operand.<br>Supported type: Tensor.<br>Supported data type of Tensor: DT_FP32.<br>Empty tensors are not supported. The shape supports only 1 to 4 dimensions. The shape size must not exceed 2147483647 (INT32_MAX).<br>The shape is denoted as [..., row, col].|
-| scale  | Input     | Scaling factor.<br>Supported type: Tensor.<br>The tensor data type is the same as that of input, supporting DT_FP32.<br>Empty tensors are not supported.<br>The shape has one fewer dimension than the input, supporting only 1 to 3 dimensions.<br>The shape size must not exceed 2147483647 (INT32_MAX).<br>When axis = -1 or input.shape.size() -1, shape = [..., row].<br>When axis = -2 or input.shape.size() -2, shape = [..., col].|
-| otype  | Input     | Numeric type of the returned value.<br>Currently, int8 and uint8 are supported, corresponding to symmetric quantization and asymmetric quantization, respectively.|
-| axis  | Input     | Axis for quantization compression.<br>Currently, the last two axes are supported, that is, -1/-2 or input.shape.size() -1/input.shape.size()-2.<br>**When the input is 1D, only -1 is supported.**|
-| zero_points  | Input     | Optional offset factor for asymmetric quantization.<br>Supported type: Tensor.<br>The tensor data type is the same as that of input, supporting DT_FP32.<br>Empty tensors are supported.<br>The shape has one fewer dimension than the input, supporting only 1 to 3 dimensions.<br>The shape size must not exceed 2147483647 (INT32_MAX).<br>When axis = -1 or input.shape.size() -1, shape = [..., row].<br>When axis = -2 or input.shape.size() -2, shape = [..., col].|
+| Parameter | Input/Output | Description                                                                 |
+|-----------|--------------|-----------------------------------------------------------------------------|
+| input  | Input      | Source operand.<br>Supported type: Tensor.<br>Supported tensor data type: DT_FP32.<br>Empty tensors are not supported. Shape supports only 1 to 4 dimensions. Shape size must not exceed 2147483647 (INT32_MAX).<br>The shape is denoted as [..., row, col]. |
+| scale  | Input      | Scale factor.<br>Supported type: Tensor.<br>The tensor data type is consistent with input, supporting DT_FP32.<br>Empty tensors are not supported.<br>The shape has one fewer dimension than input, supporting only 1 to 3 dimensions.<br>Shape size must not exceed 2147483647 (INT32_MAX).<br>When axis = -1 or input.shape.size() -1, shape = [..., row].<br>When axis = -2 or input.shape.size() -2, shape = [..., col]. |
+| otype  | Input      | Numeric type of the return value.<br>Currently supports int8 and uint8, corresponding to symmetric quantization and asymmetric quantization, respectively. |
+| axis  | Input      | Axis for quantization compression.<br>Currently supports the last two axes, that is, -1/-2 or input.shape.size() -1/input.shape.size()-2.<br>**When input is 1D, only -1 is supported.** |
+| zero_points  | Input      | Optional offset factor for asymmetric quantization.<br>Supported type: Tensor.<br>The tensor data type is consistent with input, supporting DT_FP32.<br>Empty tensors are supported.<br>The shape has one fewer dimension than input, supporting only 1 to 3 dimensions, and must be consistent with scale ([..., row] when axis = -1, [..., col] when axis = -2). Otherwise, the error `zero_points shape should be the same as scale` is reported.<br>Shape size must not exceed 2147483647 (INT32_MAX).<br>When axis = -1 or input.shape.size() -1, shape = [..., row].<br>When axis = -2 or input.shape.size() -2, shape = [..., col]. |
 
 ## Return Value
 
-Returns the output tensor. Its data type is specified by otype, and its shape is the same as that of input.
+Returns the output tensor. The tensor data type is specified by otype, and the shape is the same as input.
 
 ## Constraints
 
-1. Tensor inputs do not support the `TileOpFormat.TILEOP_NZ` format.
+- Tensor inputs do not support the `TileOpFormat.TILEOP_NZ` format.
+- Because temporary memory is used, when setting TileShape, ensure that the total usage of the input tile, output tile, and temporary space is less than the available UB. Denote the second-to-last axis of TileShape as H (or 1 if it does not exist) and the last axis as W. H and W are aligned upward to 8 and denoted as HAlign and WAlign, respectively. The temporary space (DT_INT32 type) size requirements are as follows:
+   <!-- npu="950" id7 -->
+   - Ascend 950PR&950DT products: When axis = -1 or input.shape.size\(\)-1, no temporary space is required. When axis = -2 or input.shape.size\(\)-2, the size is `2 * HAlign * WAlign * sizeof(DT_INT32)` bytes.
+   <!-- end id7 -->
+   <!-- npu="A3" id8 -->
+   - Atlas A3 products: When axis = -1 or input.shape.size\(\)-1, the size is `(2 * HAlign * WAlign + HAlign * 8) * sizeof(DT_INT32)` bytes. When axis = -2 or input.shape.size\(\)-2, the size is `2 * HAlign * WAlign * sizeof(DT_INT32)` bytes.
+   <!-- end id8 -->
+   <!-- npu="910b" id9 -->
+   - Atlas A2 products: When axis = -1 or input.shape.size\(\)-1, the size is `(2 * HAlign * WAlign + HAlign * 8) * sizeof(DT_INT32)` bytes. When axis = -2 or input.shape.size\(\)-2, the size is `2 * HAlign * WAlign * sizeof(DT_INT32)` bytes.
+   <!-- end id9 -->
 
 ## Examples
 
@@ -55,9 +76,9 @@ Returns the output tensor. Its data type is specified by otype, and its shape is
 
 Note: Before calling this operation API, set TileShape through set_vec_tile_shapes.
 
-TileShape must have the same dimensions as the output.
+The TileShape dimensions must be consistent with the output.
 
-Example 1: If the input shape is [m, n], the output is [m, n], and TileShape is set to [m1, n1], then m1 and n1 are used to tile the m and n axes, respectively.
+Example 1: If the input shape is [m, n] and the output is [m, n], set TileShape to [m1, n1], where m1 and n1 are used to split the m and n axes, respectively.
 
 ```python
 pypto.set_vec_tile_shapes(4, 16)
@@ -76,7 +97,7 @@ y1 = pypto.quantize(x, scale, pypto.DT_INT8, -1, None)
 y2 = pypto.quantize(x, scale, pypto.DT_UINT8, -1, zero_points)
 ```
 
-Result example:
+The result is as follows:
 
 ```python
 Input  x:[[1.1, -2.2, 3.3, -4.4], [1.1, -2.2, 3.3, -4.4], [1.1, -2.2, 3.3, -4.4]]

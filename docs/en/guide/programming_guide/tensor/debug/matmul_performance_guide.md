@@ -1,6 +1,6 @@
 # Matmul Performance Tuning Guide
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T02:44:48.572Z pushedAt=2026-11-18T06:03:01.392Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:36:36.252Z pushedAt=2026-12-21T06:39:04.362Z nl=2 -->
 
 PyPTO provides users with an efficient and convenient operator development framework. In terms of performance optimization, PyPTO offers a rich set of configurable options, including operator tile configuration, algorithm configuration, and graph optimization configuration. These options provide users with great development flexibility on one hand, while significantly raising the barrier to entry on the other.
 
@@ -10,7 +10,7 @@ This tutorial aims to provide users with a methodology for analyzing and optimiz
 
 Analyzing the theoretical performance upper bound is the first step in operator performance optimization. For any operator or algorithm, the process of completing a certain computation generally involves two major parts: data movement and data computation. The industry commonly uses arithmetic intensity to measure the proportional relationship between these two parts, which also serves as an important basis for understanding the theoretical performance upper bound of an operator.
 
-Arithmetic intensity reflects the proportional relationship between the amount of computation and the amount of data access for an operator or algorithm at the objective theoretical level. It is defined as the total number of floating-point operations (FLOPs) divided by the total number of memory access bytes, with the unit `FLOPs/Byte`. For a given hardware platform, the ratio of its peak compute capability to its peak bandwidth is defined as the compute-to-bandwidth ratio (which obviously has the same unit as arithmetic intensity). When the arithmetic intensity is greater than the compute-to-bandwidth ratio, the performance of the algorithm on that hardware platform is considered to be limited by compute capability (i.e., Compute Bound); otherwise, it is limited by memory bandwidth (i.e., Memory Bound).
+Arithmetic intensity reflects the ratio of the amount of computation to the amount of data access of an operator or algorithm at the objective theoretical level, and is defined as the total number of floating-point operations (FLOPs) divided by the total number of bytes of memory access, with the unit `FLOPs/Byte`. For a specified hardware platform, the ratio of its peak computing power to its peak bandwidth is defined as the compute-to-bandwidth ratio (whose unit is obviously the same as that of arithmetic intensity). When the arithmetic intensity is greater than the compute-to-bandwidth ratio, the performance of the current algorithm on that hardware platform can be considered to be limited by computing capability (that is, Compute Bound); otherwise, it is limited by memory bandwidth (that is, Memory Bound).
 
 The following further analyzes the performance upper bound of the Matmul operator on a given hardware platform.
 
@@ -42,7 +42,7 @@ pypto.set_cube_tile_shapes([mL0, mL1], [kL0, kL1], [nL0, nL1], enable_split_k=Fa
 
 where mL0, kL0, and nL0 represent the tile sizes in the L0 buffer, and mL1, kL1, and nL1 represent the tile sizes in the L1 buffer.
 
-Since the CUBE computation on the NPU uses fractal data blocks as the minimum computation granularity, the tile sizes must also meet the requirements of the fractal format (that is, the outer axis is aligned to 16 elements, and the inner axis is aligned to 32 bytes). In addition, the tile sizes must satisfy the buffer space constraints. For details about the specific computation constraints, see pypto.set_cube_tile_shapes.
+Because the CUBE computation on the NPU uses the fractal data block as the minimum computation granularity, the tile size is also required to satisfy the fractal format requirements (that is, 16-element alignment on the outer axis and 32-byte alignment on the inner axis). In addition, the tile size must satisfy the buffer space constraints. For the specific computation constraints, see **pypto.set_cube_tile_shapes**.
 
 Taking the Atlas A3 and Atlas A2 products as examples, for scenarios where both cubes A and B are of the FP16 type, the recommended tile configurations that satisfy the buffer space constraints are as follows:
 

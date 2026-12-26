@@ -1,5 +1,7 @@
 # pypto_pro.language.FillPadMode
 
+<!-- md-trans-meta sourceCommit=314425bec8cc20d3d4feb22a310b695ca0365a66 translatedAt=2026-12-08T01:16:46.444Z pushedAt=2026-12-21T06:38:38.142Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,15 +14,15 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
-Enumerates the padding modes used by the fillpad API. It is used to specify the address and shape relationship between the source tile and the destination tile.
+Fill mode enumeration used by the **pypto_pro.language.fillpad** API to select regular fill, extended fill, or in-place fill.
 
 ## Prototype
 
 ```python
-class FillPadMode(enum.Enum):
-    NORMAL = 0   # The source tile and destination tile have the same shape but different addresses.
-    EXPAND = 1   # The shape of each dimension of the destination tile is not smaller than that of the source tile, and the extended region is padded.
-    INPLACE = 2  # The source tile and destination tile have the same shape and share the same address.
+class FillPadMode:
+    NORMAL = 0   # Regular fill, which retains valid data and fills the padding area.
+    EXPAND = 1   # Extended fill, which copies valid data and fills the remaining area of the target tile.
+    INPLACE = 2  # In-place fill, which fills only the padding area without copying valid data.
 ```

@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.signbit
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:50:07.804Z pushedAt=2026-12-21T06:38:38.224Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Extracts the sign bit of value. This operation directly checks the DT_FP32 bit mode, which can distinguish positive zero from negative zero.
 
@@ -55,8 +57,8 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def signbit_example(
-    value: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_INT32],
+    value,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.signbit(value[0, tid])

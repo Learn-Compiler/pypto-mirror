@@ -1,5 +1,7 @@
 # pypto.bitwise\_not
 
+<!-- md-trans-meta sourceCommit=9e2d27a34e354f9befe6235224bd901ce2d6a69b translatedAt=2026-12-08T02:01:31.586Z pushedAt=2026-12-21T06:38:38.255Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -11,8 +13,17 @@
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id7 -->
+- Kirin 9030 processors: Not supported
+<!-- end id7 -->
+<!-- npu="x90" id8 -->
+- Kirin X90 processors: Not supported
+<!-- end id8 -->
+<!-- npu="9050" id9 -->
+- Kirin 9050 processors: Not supported
+<!-- end id9 -->
 
-## Description
+## Function Description
 
 Performs bitwise NOT operations on the input values element by element. The computation formula is as follows:
 
@@ -40,13 +51,13 @@ Returns the output tensor. Its data type and shape are the same as those of inpu
 
 1. A tensor supports the following data types:
    <!-- npu="950" id4 -->
-   - Ascend 950PR&950DT products: DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32, DT_INT64, DT_UINT64
+   - Ascend 950PR&950DT products: DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32, DT_INT64, DT_UINT64, DT_BOOL
    <!-- end id4 -->
    <!-- npu="A3" id5 -->
-   - Atlas A3 products: DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32
+   - Atlas A3 products: DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32, DT_BOOL
    <!-- end id5 -->
    <!-- npu="910b" id6 -->
-   - Atlas A2 products: DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32
+   - Atlas A2 products: DT_INT8, DT_UINT8, DT_INT16, DT_UINT16, DT_INT32, DT_UINT32, DT_BOOL
    <!-- end id6 -->
 2. Tensor inputs do not support the `TileOpFormat.TILEOP_NZ` format.
 

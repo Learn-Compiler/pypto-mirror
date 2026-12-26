@@ -1,6 +1,6 @@
 # Programming Paradigm
 
-<!-- md-trans-meta sourceCommit=df395348283af93d277845fb0518b3abec019a53 translatedAt=2026-11-15T02:38:44.120Z pushedAt=2026-11-18T06:03:01.386Z nl=2 -->
+<!-- md-trans-meta sourceCommit=f0baf1ae4114221d34d9643de251e9202218dc40 translatedAt=2026-12-08T01:34:43.436Z pushedAt=2026-12-21T06:39:04.360Z nl=2 -->
 
 SIMT (Single Instruction Multiple Threads) is a thread-parallel model that uses Thread as the basic execution unit. The same program is executed in parallel by multiple Threads, and each Thread processes different data based on its own index. SIMT allows each Thread to address memory independently and enter different conditional branches or loops based on the data. Compared with SIMD, which targets regular data blocks and executes the same operation in batches, SIMT is better suited to expressing irregular data access and per-Thread control logic.
 
@@ -75,8 +75,8 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=8)
 def copy_by_index(
-    source: pl.Tensor[[1, 24], pl.DT_FP32],
-    output: pl.Tensor[[1, 24], pl.DT_FP32],
+    source,
+    output,
 ):
     block_size = pl.simt.block_dim()
     block_pos = pl.simt.block_idx()
@@ -183,7 +183,6 @@ UB is divided into the following regions from low addresses to high addresses:
 3. **Internally reserved space**: Used by the compiler and underlying libraries.
 4. **Data Cache**: Caches GM data accessed by SIMT threads and uses a different region in UB from the shared data.
 
-<!-- npu="950" id1 -->
 **Figure 3** UB memory division layout diagram
 
 ![From low addresses to high addresses, UB consists of the static shared space, dynamic shared space, internally reserved space, and Data Cache](../../../../figures/pro/simt_ub_memory_layout.svg)
@@ -195,9 +194,12 @@ Data Cache capacity = min(256KB - static shared space - dynamic shared space - 8
 ```
 
 Therefore, while reserving the preceding internal space and the minimum Data Cache, the total static and dynamic shared space cannot exceed 216KB.
-<!-- end id1 -->
+
+The dynamic UB of a mixed kernel is derived by the framework based on the address high-water mark of the Vec Tiles of the entire kernel, with a maximum configuration of 208 KB. To avoid limiting SIMD's use of the UB, the framework does not report an error when the address high-water mark exceeds 216 KB; Tiles must still satisfy the physical capacity and address alignment constraints of the target platform.
 
 The more shared data is occupied, the less space may be left for the Data Cache, which in turn affects GM access efficiency. Tile read/write must be limited to the valid address range and must not occupy the internally reserved space or the Data Cache.
+
+> **Note:** In a mixed kernel, accessing an address that crosses the dynamic and static memory boundary and falls into the UB region where the Data Cache resides is undefined behavior. Such out-of-bounds writes may corrupt the cache used by SIMT when accessing GM, causing operator function anomalies and precision errors.
 
 ### Stack Space
 
@@ -211,7 +213,6 @@ Accessing the stack on the GM increases memory access overhead, and excessive st
 
 Each SIMT thread has independent general-purpose registers, which are used to save local variables and intermediate results and are allocated by the compiler based on the maximum number of threads.
 
-<!-- npu="950" id2 -->
 The correspondence between the maximum number of threads and the number of general-purpose registers available per thread is as follows:
 
 | Maximum Number of Threads | Number of General-Purpose Registers Available per Thread |
@@ -222,7 +223,6 @@ The correspondence between the maximum number of threads and the number of gener
 | 1025~2048 | 16 |
 
 The bit width of a general-purpose register is 32 bits, and a 64-bit data item usually occupies two registers.
-<!-- end id2 -->
 
 ## SIMT Programming
 

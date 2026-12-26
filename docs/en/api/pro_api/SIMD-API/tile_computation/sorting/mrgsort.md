@@ -32,7 +32,7 @@ pypto_pro.language.mrgsort(dst: Tile, src: Tile, *, block_len: int) -> None
 |---|---|---|
 | dst | Output| UB, RowMajor, single-row Tile; its dtype, physical shape, and valid_shape must be consistent with those of src.|
 | src | Input| UB, RowMajor, single-row Tile, with dtype DT_FP16 or DT_FP32; its contents must be 8-byte value-index records, and each block to be merged is already sorted in descending order by value.|
-| block_len | Input| Compile-time positive integer, measured in Tile storage elements rather than in the number of value-index records. Each value-index record occupies a fixed 8 bytes, so block_len * sizeof(dtype) must be a multiple of 8: in the FP32 case, block_len must be a multiple of 2; in the FP16 case, it must be a multiple of 4. The number of records per block, block_len * sizeof(dtype)/8, must be in the range [1, 4095]. For example, block_len=64 means 32 FP32 records or 16 FP16 records per block.|
+| block_len | Input| Compile-time positive integer, measured in Tile storage elements rather than in the number of value-index records. Each value-index record occupies a fixed 8 bytes, so `block_len * sizeof(dtype)` must be a multiple of 8: in the FP32 case, block_len must be a multiple of 2; in the FP16 case, it must be a multiple of 4. The number of records per block, `block_len * sizeof(dtype) / 8`, must be in the range [1, 4095]. For example, block_len=64 means 32 FP32 records or 16 FP16 records per block.|
 
 ## Return Value
 

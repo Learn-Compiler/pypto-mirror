@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.clz
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:41:45.965Z pushedAt=2026-12-21T06:38:38.178Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Counts the number of consecutive bits whose values are 0 starting from the most significant bit in the fixed-bit-width binary representation of value.
 
@@ -46,8 +48,8 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def clz_example(
-    value: pl.Tensor[[1, 64], pl.DT_INT32],
-    output: pl.Tensor[[1, 64], pl.DT_INT32],
+    value,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.clz(value[0, tid])

@@ -1,10 +1,10 @@
 # Using an Uninitialized Tensor
 
-<!-- md-trans-meta sourceCommit=c757335981cdfedb9fcaea5bed6c066a8dc94f1f translatedAt=2026-11-15T01:42:47.532Z pushedAt=2026-11-18T06:03:01.313Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:08:58.908Z pushedAt=2026-12-21T06:39:04.338Z nl=2 -->
 
 ## Symptoms
 
-You declared a tensor using `pypto.tensor` and mistakenly assumed that, similar to `torch.empty`, it would allocate a block of uninitialized memory. Reading the tensor directly (for example, using `view`) before writing to it again causes a framework verification error or precision issue.
+A tensor is declared using `pypto.tensor`, and it is mistakenly assumed to be similar to `torch.empty`, which allocates a block of uninitialized memory. Reading it directly before writing (for example, using `view`) can cause framework validation errors or precision issues.
 
 ## Possible Causes
 

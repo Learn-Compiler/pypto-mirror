@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.rint
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:49:01.901Z pushedAt=2026-12-21T06:38:38.219Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Rounds the source operand to the nearest integer and chooses the even integer if the source operand is exactly halfway between two integers.
 
@@ -58,9 +60,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def nearest_even(
-    source: pl.Tensor[[1, 256], pl.DT_FP32],
-    output_fp32: pl.Tensor[[1, 256], pl.DT_FP32],
-    output_int64: pl.Tensor[[1, 256], pl.DT_INT64],
+    source,
+    output_fp32,
+    output_int64,
 ):
     tid = pl.simt.linear_thread_idx()
     output_fp32[0, tid] = pl.simt.rint(source[0, tid])

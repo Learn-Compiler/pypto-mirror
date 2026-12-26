@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.copysign
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:42:10.898Z pushedAt=2026-12-21T06:38:38.179Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Returns the combination of the absolute value of magnitude and the sign bit of sign.
 
@@ -54,9 +56,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def copysign_example(
-    magnitude: pl.Tensor[[1, 64], pl.DT_FP32],
-    sign: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    magnitude,
+    sign,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.copysign(magnitude[0, tid], sign[0, tid])

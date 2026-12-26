@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.remainder
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:48:36.953Z pushedAt=2026-12-21T06:38:38.217Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the IEEE remainder of lhs divided by rhs. Set $n$ as the integer closest to $lhs/rhs$, and choose the even number in case of a tie. The computation formula is as follows:
 
@@ -50,9 +52,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def remainder_example(
-    lhs: pl.Tensor[[1, 64], pl.DT_FP32],
-    rhs: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    lhs,
+    rhs,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.remainder(lhs[0, tid], rhs[0, tid])

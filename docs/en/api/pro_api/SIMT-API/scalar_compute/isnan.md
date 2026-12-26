@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.isnan
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:45:51.151Z pushedAt=2026-12-21T06:38:38.201Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Determines whether the source operand is NaN.
 
@@ -45,9 +47,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def replace_nan(
-    source: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_FP32],
-    fallback: pl.DT_FP32,
+    source,
+    output,
+    fallback,
 ):
     tid = pl.simt.linear_thread_idx()
     value = source[0, tid]

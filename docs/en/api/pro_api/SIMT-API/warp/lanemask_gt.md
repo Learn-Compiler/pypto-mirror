@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.lanemask_gt
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:52:38.419Z pushedAt=2026-12-21T06:38:38.236Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Obtains a 32-bit mask of the current thread. In the warp that the current thread belongs to, the bits corresponding to all lanes whose lane IDs are strictly greater than the lane ID of the current thread are 1, and other bits are 0.
 
@@ -49,7 +51,7 @@ WARP_SIZE = 32
 
 
 @pl.vector_function(mode="simt", max_threads=WARP_SIZE)
-def lanemask_gt_example(output: pl.Tensor[[1, WARP_SIZE], pl.DT_INT32]):
+def lanemask_gt_example(output):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.lanemask_gt()
 

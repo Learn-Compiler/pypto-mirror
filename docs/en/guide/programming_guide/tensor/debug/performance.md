@@ -1,6 +1,6 @@
 # Performance Tuning
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T02:48:46.508Z pushedAt=2026-11-18T06:03:01.398Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:38:28.421Z pushedAt=2026-12-21T06:39:04.366Z nl=2 -->
 
 ## Overview
 
@@ -38,6 +38,21 @@ Two parallel collection methods are currently supported: **swimlane diagram coll
 
 3. Collection results are output to the current working directory `output/output_<timestamp>` (for details, see "Collection Result File Description").
 
+<!-- npu="x90,9030,9050" id6 -->
+**Restrictions**:
+
+- Applicable Products:
+  <!-- npu="9030" id9 -->
+  - Kirin 9030 processor products: Not supported
+  <!-- end id9 -->
+  <!-- npu="x90" id10 -->
+  - Kirin X90 processor products: Not supported
+  <!-- end id10 -->
+  <!-- npu="9050" id12 -->
+  - Kirin 9050 processor products: Not supported
+  <!-- end id12 -->
+<!-- end id6 -->
+
 #### Method 2: AI CPU/AI Core Joint Collection (`DUMP_DEVICE_PERF`)
 
 **Applicable scenarios**: Used to analyze the collaborative relationship between AI CPU scheduling and AI Core execution, and to locate issues such as slow first-task startup and scheduling waits.
@@ -50,6 +65,18 @@ Two parallel collection methods are currently supported: **swimlane diagram coll
     ```txt
     Dev task num larger than: 20, the excess part will not be recorded
     ```
+<!-- npu="x90,9030,9050" id11 -->
+- Applicable Products:
+  <!-- npu="9030" id14 -->
+  - Kirin 9030 processor products: Not supported
+  <!-- end id14 -->
+  <!-- npu="x90" id15 -->
+  - Kirin X90 processor products: Not supported
+  <!-- end id15 -->
+  <!-- npu="9050" id17 -->
+  - Kirin 9050 processor products: Not supported
+  <!-- end id17 -->
+<!-- end id11 -->
 
 1. Enable it through an environment variable:
 
@@ -142,6 +169,21 @@ Files related to the swimlane diagram in the `output/output_timestamp` directory
 
 The PMU (Performance Monitoring Unit) is a critical hardware module in modern processors, specifically designed to monitor and analyze processor performance. The PMU contains multiple programmable counters, each capable of monitoring one or more types of events.
 
+<!-- npu="x90,9030,9050" id16 -->
+**Restrictions**:
+
+- Applicable Products:
+  <!-- npu="9030" id19 -->
+  - Kirin 9030 processor products: Not supported
+  <!-- end id19 -->
+  <!-- npu="x90" id20 -->
+  - Kirin X90 processor products: Not supported
+  <!-- end id20 -->
+  <!-- npu="9050" id21 -->
+  - Kirin 9050 processor products: Not supported
+  <!-- end id21 -->
+<!-- end id16 -->
+
 **Step 1: Select Collection Mode**
 
 Select the collection mode via environment variables:
@@ -193,6 +235,15 @@ PMU Trace is used for intra-core pipeline analysis and is an important tool for 
   <!-- npu="910b" id3 -->
   - Atlas A2 products: Not supported
   <!-- end id3 -->
+  <!-- npu="9030" id4 -->
+  - Kirin 9030 processor products: Not supported
+  <!-- end id4 -->
+  <!-- npu="x90" id5 -->
+  - Kirin X90 processor products: Not supported
+  <!-- end id5 -->
+  <!-- npu="9050" id7 -->
+  - Kirin 9050 processor products: Not supported
+  <!-- end id7 -->
 - Currently only single-operator collection is supported. Full-network scenarios are not supported.
 - Currently, data can be collected from a maximum of 6 cores.
 
@@ -305,7 +356,7 @@ When an operator uses dynamic shapes with a wide shape range, consider using loo
 
 Note the following points when using it:
 
-- As the number of tiers configured via the unroll_list parameter increases, the number of tasks to be processed during compilation also multiplies, leading to longer compilation time. Therefore, when initially writing an operator, it is recommended to use a shorter unroll_list, such as [64, 16, 4].
+- As the quantity of tiers configured with the unroll_list parameter increases, the amount of tasks to be processed during compilation also increases exponentially, resulting in longer compilation time. Therefore, when initially writing an operator, it is suggested to use a shorter **unroll_list**, such as [64, 16, 4].
 - When using dynamic tiering, note that different tiers may require different TileShape configurations.
 - In multi-level nested loop scenarios, only the innermost loop_unroll can successfully use the unroll_list parameter.
 
@@ -515,7 +566,7 @@ The configuration method of the `vec_nbuffer_setting` parameter is similar to th
 
 ### Scheduling Strategy Tuning
 
-The inter-core pipelining of a PyPTO operator is determined by the AI CPU's scheduling of subgraphs, which is based on the dependencies between subgraphs and the scheduling strategy for inter-core tasks. You can try changing this scheduling strategy to achieve better operator performance. When the dependencies between upstream and downstream subgraphs are relatively simple, or when the L2 hit rate of the input tensor of the downstream subgraph is critical, L2 affinity scheduling is recommended. The configuration method is as follows:
+The inter-core pipeline of a PyPTO operator is determined by the AI CPU's scheduling of subgraphs, which is based on the dependency relationship between subgraphs and the scheduling strategy of inter-core tasks. An attempt can be made to change this scheduling strategy to achieve better operator performance. When the dependency between upstream and downstream subgraphs is relatively simple, or when the L2 hit rate of the downstream subgraph's input Tensor is important, it is recommended to use L2 affinity scheduling. The configuration method is as follows:
 
 ```python
 @pypto.frontend.jit(runtime_options={"device_sched_mode": 1})

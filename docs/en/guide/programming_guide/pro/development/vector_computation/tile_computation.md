@@ -1,6 +1,6 @@
 # Tile Computation
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T02:29:43.008Z pushedAt=2026-11-18T06:03:01.370Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:31:02.175Z pushedAt=2026-12-21T06:39:04.353Z nl=2 -->
 
 Tile computation is the vector computation method provided by PyPTO Pro on the Vector side. Developers use Tiles in the UB as input and output, and perform batch computation on multiple data elements in the valid region through the Tile computation API. It is suitable for regular computations such as element-wise computation, reduction, type conversion, and data rearrangement.
 
@@ -151,7 +151,7 @@ If [pypto_pro.language.add_relu](../../../../../api/pro_api/SIMD-API/tile_comput
 
 ## Tail Block Processing
 
-When the actual valid range of the current data block is smaller than the physical shape of the Tile, the Tile is called a **tail block**. The most common scenario is that the number of rows or columns of a GM Tensor is not divisible by the Tile size, which may also result from processing a sub-region of a Tensor or a runtime valid window. This section describes how to use valid_shape to limit the valid region of a tail block, and when padding of the invalid region is required.
+When the actual valid range of the current data block is less than the physical shape of the Tile, the Tile is called a **tail block**. The most common case is that the number of rows or columns of a GM Tensor is not divisible by the Tile size, and it may also arise from the processing of a Tensor sub-region or a runtime-effective window. This section describes how to use valid_shape to limit the valid region of a tail block, and when to pad invalid regions.
 
 ### Identifying Tail Blocks
 
@@ -210,7 +210,7 @@ The key sequence for tail block processing is: **set the valid shape first, then
 
 **Figure 3** Tail block processing flow
 
-![Tail block computation, valid shape setting, loading, computation, and storing flow](../../../../figures/pro/pro_tail_processing_flow.svg)
+![Setting the effective shape of a tail block, and the load, computation, and move-out process](../../../../figures/pro/pro_tail_processing_flow.svg)
 
 ```python
 import pypto_pro.language as pl

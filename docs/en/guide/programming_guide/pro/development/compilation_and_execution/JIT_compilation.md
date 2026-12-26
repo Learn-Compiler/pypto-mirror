@@ -1,6 +1,6 @@
 # JIT Compilation
 
-<!-- md-trans-meta sourceCommit=c5e0cd8968ede57b6becf06017dfd0301c567ef2 translatedAt=2026-11-15T02:23:33.343Z pushedAt=2026-11-18T06:03:01.361Z nl=2 -->
+<!-- md-trans-meta sourceCommit=160cb7c14d28c230161184d248d94c4535be0b80 translatedAt=2026-12-08T01:28:28.330Z pushedAt=2026-12-21T06:39:04.351Z nl=2 -->
 
 A Kernel declared with `@pypto_pro.language.jit()` completes parsing, code generation, and compilation upon its first launch, without requiring a separate compilation command. JIT is suitable for kernel development, function verification, and performance debugging.
 
@@ -60,7 +60,6 @@ Pure Vector, pure Cube, and mixed Kernels with an AIC:AIV ratio of 1:2 use the c
 
 The same Kernel object distinguishes compilation instances by compilation signature. The following information may produce different instances:
 
-
 | Information                           | Impact on Compilation Instance                                                                                           |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Fixed Tensor dimensions                 | Dimensions declared as fixed values are compiled into the IR when the Kernel is defined. The corresponding dimensions of the Tensor must match at call time.                                   |
@@ -81,21 +80,22 @@ The JIT reuse scope is limited to the current Python process. After the process 
 
 `pypto_pro.language.jit` supports the following configurable parameters:
 
-
 | Parameter | Type | Description | Default |
 | ----------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| mode | str or None | Specifies the programming mode of the Kernel. Both SIMD and SIMT programming are supported. When "simd", None, or omitted, SIMD programming is used; when "simt", SIMT programming is used. | None |
+| mode            | str or None                                  | Specifies the programming mode of the kernel. It supports SIMD, SIMT, and AI CPU programming. When "simd", None, or omitted is passed in, SIMD programming is used. When "simt" is passed in, SIMT programming is used. When "aicpu_kernel" is passed in, AI CPU programming is used (the Kernel runs on the control CPU, the mode itself selects the execution domain, and the function body does not use any section).                                                                                                                                                                                                                                                                      | None                      |
 | arch | str | Specifies the compilation target. It is usually omitted and automatically determined by the runtime environment. | None |
 | auto_mutex | bool | Specifies whether to automatically insert synchronization for data dependencies that the framework can recognize, based on the mutex metadata declared by TileGroup. | True |
-| name | str | Custom kernel name, used to distinguish compilation artifacts. If not set, the name of the decorated function is used. | None |
+| name            | str or None                                  | Custom Kernel name, used to distinguish compilation artifacts and serves as the operator name displayed in profiling. When not set, the Python function name is used.                                                                                                                                                                                                                                                                                                                                                    | None                      |
 | pipeline | pypto_pro.language.pipeline.PipelineConfig | Configures the automatic CV parallel pipeline transformation. | None |
-| sanitizer | bool | Enables kernel memory checking to detect out-of-bounds GM access, out-of-bounds Tile access, overlapping Tile memory ranges, and incorrectly paired mutexes. The check results are written to a report file. For details, see [Memory Checking](../../debug/sanitizer.md). | False |
+| sanitizer       | bool                                       | Enables Kernel exception detection. It detects GM access out-of-bounds, Tile access out-of-bounds, Tile memory range overlap, synchronization and mutex pairing errors, and phase usage errors. The detection results are written to a report file. For details, see [Exception Detection Tool](../../debug/ai_core/sanitizer.md).                                                                                                                                                                                                                                                                | False                     |
 | tiling_key | TilingKey definition class | Binds the TilingKey fields and their candidate values supported by the current kernel. | None |
 | datatype | dict[str, str] | Declares the kernel parameters that require datatype specialization, as well as the datatype variable names referenced in the kernel function body. | None |
 | compile_timeout | int | Sets the compilation timeout for the current kernel, in seconds. | None (the base default value is 600 seconds) |
 | max_threads | int or None | The maximum number of threads allowed per Thread Block for a SIMT kernel, in the range [1, 2048]. Required in SIMT mode; this parameter is not accepted in SIMD mode. | None |
-| sk_cap | pypto_pro.language.SkCap | SuperKernel capability bits. When set, in addition to the `__global__` entry, a `__sk__` entry and an `SK_BIND` record are generated, and the Kernel can be fused by the graph compilation side. Combine `CAP_0_SK_ONLY`, `CAP_1_EARLY_START_WAIT`, `CAP_2_EARLY_START_SET`, `CAP_4_DISABLE_DCCI_ALL`, `CAP_8_DISABLE_BATCHMODE_CHECK`, and `CAP_16_BLOCKDIM_SCALE_UP` with bitwise OR. `None` means no SK entry is generated, and `CAP_0_SK_ONLY` means only the SK binding is generated without enabling other features. Only members of pypto_pro.language.SkCap and their bitwise OR combinations are accepted; raw integers are not accepted. | None |
-| schedmode | int | Kernel scheduling mode, written to the `__schedmode__(mode)` qualifier of the `__global__` entry: 0 for normal mode and 1 for batch mode. | 0 |
+| sk_cap          | pypto_pro.language.SkCap                   | SuperKernel flag bit. After setting, in addition to the `__global__` entry, the `__sk__` entry and `SK_BIND` record are additionally generated, and the Kernel can be fused by the graph compilation side. It is a bitwise OR combination of `CAP_0_SK_ONLY`, `CAP_1_EARLY_START_WAIT`, `CAP_2_EARLY_START_SET`, `CAP_4_DISABLE_DCCI_ALL`, `CAP_8_DISABLE_BATCHMODE_CHECK`, and `CAP_16_BLOCKDIM_SCALE_UP`. `None` indicates that the SK entry is not generated. `CAP_0_SK_ONLY` indicates that only the SK binding is generated and other features are not enabled. It only accepts members of pypto_pro.language.SkCap and their bitwise OR combinations, and does not accept raw integers. | None                      |
+| schedmode       | int or None                                  | Kernel scheduling mode, written to the `__schedmode__(mode)` qualifier of the `__global__` entry: 0 indicates normal mode, and 1 indicates batch mode. The default `None` indicates automatic: when JIT detects that the Kernel calls `pypto_pro.language.system.sync_all()`, it is 1; otherwise, it is 0. When 0/1 is explicitly set, the explicit configuration takes precedence.                                                                                                                                                                                                                 | None (automatic)              |
+
+After `name` is set, the operator name in both the compilation artifact and profiling uses this name. Both the specified name and the default function name must be valid ASCII C++ identifiers. They cannot use C++ keywords, the reserved prefix `__` or `_` followed by an uppercase letter, or reserved names such as `call_kernel`, `AICORE`, and `SK_BIND`.
 
 ```python
 import pypto_pro.language as pl
@@ -110,10 +110,9 @@ def add_kernel(x, y, out):
 
 `tiling_key` and `datatype` are used to generate compile-time specialization instances and are not passed as formal parameters of the kernel function. When launching the kernel, you need to provide the corresponding TilingKey and datatype dictionaries in the square brackets. For the definitions and launch parameter positions of the two, see [Kernel Function](../kernel_function.md#using-tilingkey-and-datatype). For TilingKey field rules, see [Tiling Parameter Definition and Passing](../tiling/tiling_parameter_definition.md#tilingkey).
 
-`pipeline` accepts a `pypto_pro.language.pipeline.PipelineConfig` object, which is used to configure the automatic CV parallel pipeline transformation. If it is not set, this transformation is not performed. For configuration methods and usage constraints, see [Automatic CV Parallel Pipeline](../../advanced_programming/auto_parallel_pipeline.md).
+`pipeline` accepts a `pypto_pro.language.pipeline.PipelineConfig` object and is used to configure the automatic CV parallel pipeline transformation. When not set, this transformation is not executed. For the configuration method and usage constraints, see [Automatic CV Parallel Pipeline](../advanced_programming/auto_parallel_pipeline.md).
 
-`sk_cap` is used for SuperKernel (SK) fusion adaptation. Its value is a member of pypto_pro.language.SkCap or a bitwise OR combination of members. `None` means no SK entry is generated, and `CAP_0_SK_ONLY` means an SK entry is generated without enabling other capability bits. When set, JIT additionally generates the `__sk__` entry and the `SK_BIND` record in the Host-side Launcher, and appends SK-related header file paths and compilation macros during the compilation phase; the content of `kernel.cpp` is the same as in a normal build. The meanings of the capability bits are as follows:
-
+`sk_cap` is used for SuperKernel (SK) fusion adaptation. Its value is a member of `pypto_pro.language.SkCap` or a bitwise OR combination of members. `None` indicates that no SK entry is generated, and `CAP_0_SK_ONLY` indicates that the SK entry is generated but no other flag bits are enabled. After setting, JIT additionally generates the `__sk__` entry and `SK_BIND` record in the Host-side Launcher, and appends the SK-related header file paths and compilation macros during the compilation phase. The content of `kernel.cpp` is consistent with a normal build. The meanings of the flag bits are as follows:
 
 | Member | Bit Value | Description |
 | --------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -126,11 +125,15 @@ def add_kernel(x, y, out):
 
 `sk_cap` only declares that the Kernel can be fused; whether fusion occurs is determined by the graph layer. When not fused, the Kernel executes as a normal Kernel, and the early-start APIs have no effect. The early-start bits must be used together with the APIs in the paired sub-kernels (the preceding sub-kernel uses set, and the following sub-kernel uses wait), and each core and each TilingKey branch calls them only once.
 
-`schedmode` only affects how the Kernel is dispatched: `0` is normal mode and `1` is batch mode, based on which JIT generates the `__schedmode__` qualifier on the entry. When pypto_pro.language.system.sync_all() is used inside the Kernel and multiple streams run concurrently, it is recommended to set it to `1` to reduce the risk of deadlock.
+`schedmode` only affects the Kernel delivery method: `0` is normal mode and `1` is batch mode. Based on this, JIT generates the `__schedmode__` qualifier on the entry. The default is `None`, in which case JIT detects whether the Kernel calls `pypto_pro.language.system.sync_all()`. If it is called, `1` is automatically generated; otherwise, `0` is generated. This avoids deadlock under multi-stream concurrency caused by omitting `schedmode=1`. When `0/1` is explicitly set, the explicit configuration takes precedence. When `0` is explicitly set and full-core synchronization is called, `0` is retained and a warning is printed. When `schedmode=1` and fusion with an operator that requires a larger number of startup cores is needed, `CAP_8_DISABLE_BATCHMODE_CHECK` must be set to skip the `__schedmode__` verification.
+
+When mode="aicpu_kernel", the decorator only supports arch, name, compile_timeout, and max_threads. pipeline, tiling_key, datatype, sanitizer, sk_cap, and schedmode are Tile/SIMT or AI Core-specific mechanisms. When decorated, NotSupported is thrown and each item is named individually. auto_mutex is forcibly disabled. The `__sk__`, `SK_BIND`, and `__schedmode__` constructs on which sk_cap and schedmode depend are all AI Core compilation artifacts and are not generated by the AI CPU toolchain.
 
 ## Kernel Dispatch and Synchronization
 
 After compilation is complete, JIT submits the Kernel to the specified Stream through the Host-side Launcher. In SIMD mode, `kernel[None, block_dim](...)` uses the current Stream, and `kernel[stream, block_dim](...)` uses an explicit Stream. For the launch method of a SIMT kernel, see [Launching a SIMT Kernel from the Host](../vector_computation/simt_computation.md#launching-a-simt-kernel-from-the-host).
+
+AI CPU Kernel tasks execute serially one at a time and have no launch configuration such as block_dim. Only a Stream is accepted in square brackets: `kernel(...)` uses the current Stream, and `kernel[stream](...)` uses an explicit Stream. `kernel[stream, block_dim]` is rejected. AI CPU tasks are delivered asynchronously. When the Kernel return value is non-zero, the task is marked as failed, and the error is reported only when the Host synchronizes. See [AI CPU Kernel Task Failure: Error Reported When Synchronizing the Stream](../../../../appendix/faq/aicpu-stream-task-failed.md).
 
 Kernel dispatch is an asynchronous operation. Before reading the output, checking accuracy, or measuring the complete execution time, synchronize the corresponding Stream:
 
@@ -150,12 +153,19 @@ For a complete description of Stream and `block_dim`, see [Kernel Function](../k
 
 When `ASCEND_WORK_PATH` is not set, JIT artifacts use `./build/` as the root directory; when it is set, they use `${ASCEND_WORK_PATH}/PYPTO_PRO/build/` as the root directory. The Kernel directory name starts with `{kernel_name}__{arch}`; when STATIC dimension specialization exists, `__shape_{hash}` is appended; device and distributed process identifiers are also appended based on the environment, such as `__d0`, `__r1`, or `__d0_r1`. The device identifier is the current NPU device number, and Rank is the distributed process number, not the number of Tensor dimensions. The datatype and TilingKey instances additionally use the `dt_{hash}` and `tk_{packed}` subdirectories respectively (`tk_none` when TilingKey is not used). The main files include:
 
-
 | File                  | Description                                           |
 | ----------------------- | ------------------------------------------------ |
 | kernel.cpp            | Device-side source code generated by CodeGen.                    |
 | call_kernel.cpp       | Host-side Launcher source code, responsible for parameter packing and kernel dispatch. |
 | call_kernel_{hash}.so | Compiled Launcher shared library.                       |
 | *_tiling.h            | Structure header file generated when TilingData is used.           |
+
+The artifact set of the AI CPU Kernel (mode="aicpu_kernel") is different:
+
+| File                    | Description                                         |
+| ----------------------- | ---------------------------------------------- |
+| {op}_aicpu.cpp          | Kernel code generated by codegen and running on the AI CPU. |
+| {op}_aicpu_host.cpp     | Host-side Launcher source code, responsible for parameter packaging and Kernel delivery. |
+| lib{op}_aicpu_{hash}.so | Shared library after compilation and linking.  |
 
 When compilation fails, prioritize combining the error log and `kernel.cpp` to locate parsing, code generation, or toolchain issues. After successful compilation, the intermediate source code is retained in the artifact directory by default and can be used to verify the generated code.

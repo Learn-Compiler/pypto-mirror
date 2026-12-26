@@ -11,6 +11,15 @@
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id4 -->
+- Kirin 9030 processors: Not supported
+<!-- end id4 -->
+<!-- npu="x90" id5 -->
+- Kirin X90 processors: Not supported
+<!-- end id5 -->
+<!-- npu="9050" id6 -->
+- Kirin 9050 processors: Not supported
+<!-- end id6 -->
 
 ## Description
 
@@ -107,7 +116,6 @@ With the preceding settings, the workspace usage is reduced while the parallelis
 
 ## Optimization Method <a id="workspace_tuning_method"></a>
 
-
 ### Log Collection
 
 ```bash
@@ -140,7 +148,6 @@ Procedure:
 3. Read `recommendedDepths` from `[Workspace Runtime Recommendation]` and write it to this configuration. For example, `recommendedDepths={rootInner=64, assembleOutcast=1, exclusive=1}` corresponds to `[64, 1, 1]`.
 4. Remove the `stitch_function_max_num` configuration and retest. The workspace should decrease, and the end-to-end latency should be basically the same as that in step 1. If the performance deteriorates, check `[Workspace Runtime Summary]` for the memory pool whose actual usage is close to the capacity limit. Increment that element by 1, and retry.
 5. Cover the shapes and execution paths actually used by the operator, take the maximum value of each item in `recommendedDepths` across all samples, finalize the configuration, and then disable INFO logging for acceptance.
-
 
 ### Scenario 2: Fine-grained Control to Improve Parallelism When Memory Is Preferentially Used
 

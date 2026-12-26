@@ -31,7 +31,7 @@ conv_backward_filter(grad_output, input, filter_size, out_dtype, strides, paddin
 | filter_size    | Input     | Shape of the convolution kernel, which is also the shape of the output gradient tensor. The format is (Cout, Cin, Kh, Kw), where Cin indicates the number of input channels in each group.<br>Kh and Kw must be within [1, 255], and Kh × Kw × 32bytes/sizeof(dtype) ≤ 65535 must be satisfied.|
 | out_dtype      | Input     | Data type of the output tensor.<br>Supported types: DT_FP16 and DT_BF16. The data type must be consistent with that of grad_output.|
 | strides        | Input     | Convolution stride. Example: [1, 1].<br>Value range of each dimension: [1, 63].|
-| paddings       | Input     | Convolution padding. Example: [1, 1, 2, 2].<br>Value range of each dimension: [0, 255], and paddingH < (Kh-1) * dilationH + 1 and paddingW < (Kw-1) * dilationW + 1 must be satisfied.|
+| paddings       | Input     | Convolution padding. Example: [1, 1, 2, 2].<br>Value range of each dimension: [0, 255], and `paddingH < (Kh-1) * dilationH + 1` and `paddingW < (Kw-1) * dilationW + 1` must be satisfied.|
 | dilations      | Input     | Dilation rate of the dilated convolution. Example: [1, 1].<br>Value range of each dimension: [1, 63].|
 | groups         | Input     | Number of groups for group convolution. The default value is 1.<br>Currently, only 1 is supported.|
 

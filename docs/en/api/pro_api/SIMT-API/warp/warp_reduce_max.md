@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.warp_reduce_max
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:53:44.361Z pushedAt=2026-12-21T06:38:38.242Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Finds the maximum value among the values input by all active threads in a warp. All active threads in the warp return the same result.
 
@@ -49,8 +51,8 @@ WARP_SIZE = 32
 
 @pl.vector_function(mode="simt", max_threads=WARP_SIZE)
 def warp_reduce_max_example(
-    values: pl.Tensor[[1, WARP_SIZE], pl.DT_FP32],
-    output: pl.Tensor[[1, WARP_SIZE], pl.DT_FP32],
+    values,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.warp_reduce_max(values[0, tid])

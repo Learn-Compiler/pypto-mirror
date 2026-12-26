@@ -1,6 +1,6 @@
 # Performing View and Assemble on the Same Tensor Causes a Graph Cycle Error
 
-<!-- md-trans-meta sourceCommit=c757335981cdfedb9fcaea5bed6c066a8dc94f1f translatedAt=2026-11-15T01:43:10.839Z pushedAt=2026-11-18T06:03:01.315Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:08:09.074Z pushedAt=2026-12-21T06:39:04.337Z nl=2 -->
 
 ## Symptoms
 
@@ -47,7 +47,7 @@ libtile_fwk_interface.so(npu::tile_fwk::RecordLoopFunc::Iterator::operator!=(npu
 
 ## Possible Causes
 
-This error occurs because the internal topological sorting of basic operators detects a cycle.
+The reason for this error is that a cycle exists when topological sorting is performed internally on the basic operators.
 
 The root cause is that data is read from `a` and then written back to `a`. Since PyPTO describes a graph representation, `a` is treated as a whole during both read and write operations. As a result, the created connections form a cycle: `a → b → b.exp() → a`. PyPTO does not allow cycles in the constructed graph. The graph must be a DAG (Directed Acyclic Graph). This is why the error is reported.
 

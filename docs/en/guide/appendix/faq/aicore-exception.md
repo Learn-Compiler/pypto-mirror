@@ -1,6 +1,6 @@
 # AI Core Kernel Execution Exception
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T01:33:46.473Z pushedAt=2026-11-18T06:03:01.306Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:04:57.229Z pushedAt=2026-12-21T06:39:04.331Z nl=2 -->
 
 ## Symptoms
 
@@ -54,6 +54,7 @@ ErrCode: F1FFFF! Enum: InternalError::COMMON_INNER_ERROR. aicore exception, devi
 3. Interpreting the results.
 
     The diagnosis conclusion is output to sections 6 to 8 of `<out>/info_<timestamp>/info.txt`:
+
     | Conclusion | Description |
     |------|------|
     | Section 6 PASS | The single-operator reproduction shows no AIC Error, which is most likely caused by the input data. |
@@ -62,7 +63,6 @@ ErrCode: F1FFFF! Enum: InternalError::COMMON_INNER_ERROR. aicore exception, devi
     | Section 6 FAIL, Section 7 FAIL, Section 8 FAIL | Machine scheduling framework issue. |
 
     For detailed running logs, see `<out>/info_<timestamp>/debug_info.txt`. The generated standalone single-operator reproduction script is available at `<out>/info_<timestamp>/test_single_op.py`.
-
 
 ## aicore print
 
@@ -143,7 +143,7 @@ rm -rf build_out/ && python build_ci.py && pip install build_out/pypto*whl --for
 
 **Important process notes:**
 
-<b>When to delete the kernel_aic* directory</b>:
+**When to delete the kernel_aic* directory**:
 
 - For the first run or when switching cases, delete the **kernel_aic*** directory.
 - For repeated runs of the same use case, keep the **kernel_aic*** directory (retain modifications).
@@ -201,6 +201,7 @@ __gm__ T* l0c_staging = (__gm__ T*)(param->funcData->workspaceAddr);
 ```
 
 **Key notes**:
+
 1. On the first run or when switching to a different test case, delete kernel_aic*. For a repeated run of the same test case, keep the modifications.
 2. In capture mode, to view the AI Core log output, you must add pypto.runtime._device_synchronize() after replay. Otherwise, the AI Core log cannot be output.
 
@@ -292,8 +293,7 @@ __gm__ int32_t* l0c_staging = (__gm__ int32_t*)(param->funcData->workspaceAddr);
 AiCorePrintL0CTensor(param->ctx, (__cc__ int32_t*)l0cTensor.GetAddr(), 1024, 0, 32, 32, l0c_staging, "int32_l0c");
 ```
 
-AICORE_LOG:
-Wherever AICORE_LOGD can be used, AICORE_LOGI/AICORE_LOGW/AICORE_LOGE can also be used in the same way as AICORE_LOGD.
+AICORE_LOG: In the following places where **AICORE_LOGD** can be used, **AICORE_LOGI**, **AICORE_LOGW**, and **AICORE_LOGE** can also be used in the same way as **AICORE_LOGD**.
 
 ```cpp
 AICORE_LOGD(param->ctx, "GM address=%p", ((__gm__ float*)gmTensor.GetAddr()));
@@ -317,6 +317,15 @@ AICORE_LOGD(param->ctx, "INT8 input loaded");
    <!-- npu="910b" id3 -->
    - Atlas A2 products: Supported
    <!-- end id3 -->
+   <!-- npu="9030" id4 -->
+   - Kirin 9030 processor products: Not supported
+   <!-- end id4 -->
+   <!-- npu="x90" id5 -->
+   - Kirin X90 processor products: Not supported
+   <!-- end id5 -->
+   <!-- npu="9050" id6 -->
+   - Kirin 9050 processor products: Not supported
+   <!-- end id6 -->
 
 4. **AiCorePrintUbTensor cannot be used in the AIC (Cube core)**: The scalar processor (SP) of the AIC has no physical path to the UB address space, and thus cannot read scalar data from UB. This restriction is enforced at compile time via `static_assert`. Calling `AiCorePrintUbTensor` in an AIC kernel will trigger a compilation error:
 

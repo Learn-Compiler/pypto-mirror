@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.leu
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:45:57.253Z pushedAt=2026-12-21T06:38:38.202Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Performs a less than or equal to or unordered comparison. Returns true if either lhs or rhs is NaN, or the relationship lhs <= rhs holds. Otherwise, returns false.
 
@@ -49,9 +51,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def leu_example(
-    lhs: pl.Tensor[[1, 64], pl.DT_FP16],
-    rhs: pl.Tensor[[1, 64], pl.DT_FP16],
-    output: pl.Tensor[[1, 64], pl.DT_BOOL],
+    lhs,
+    rhs,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.leu(lhs[0, tid], rhs[0, tid])

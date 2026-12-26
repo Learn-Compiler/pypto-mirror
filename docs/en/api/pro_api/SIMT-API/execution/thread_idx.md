@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.thread_idx
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:40:14.191Z pushedAt=2026-12-21T06:38:38.170Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Obtains the three-dimensional coordinates of the current thread in the SIMT thread block.
 
@@ -43,7 +45,7 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def write_thread_idx_x(
-    output: pl.Tensor[[1, 256], pl.DT_UINT32],
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     thread = pl.simt.thread_idx()

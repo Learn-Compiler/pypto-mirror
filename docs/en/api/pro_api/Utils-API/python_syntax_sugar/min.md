@@ -1,5 +1,7 @@
 # pypto_pro.language.min
 
+<!-- md-trans-meta sourceCommit=f9739cdfe450ea07e7b5499d7c358bb54c5ed7c6 translatedAt=2026-12-08T01:58:29.627Z pushedAt=2026-12-21T06:38:38.252Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,9 +14,9 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
-In the kernel code, you can directly use the built-in Python function min(lhs, rhs). During compilation, the function is automatically converted to pypto_pro.language.min(lhs, rhs), which returns the smaller value of the two scalars.
+In kernel code, the Python built-in min(lhs, rhs) can be used directly. It is automatically converted to pypto_pro.language.min(lhs, rhs) at compile time to obtain the smaller of two scalars.
 
 ## Prototype
 
@@ -28,21 +30,18 @@ pypto_pro.language.min(
 
 ## Parameters
 
-| Parameter| Input/Output| Description|
+| Parameter | Input/Output | Description |
 |---|---|---|
-| lhs | Input| Left operand (a Python int, Python float, or integer or floating-point scalar expression in the kernel).|
-| rhs | Input| Right operand (a Python int, Python float, or integer or floating-point scalar expression in the kernel).|
+| lhs | Input | Left operand (a Python int, Python float, or an integer or floating-point scalar expression in the kernel). |
+| rhs | Input | Right operand (a Python int, Python float, or an integer or floating-point scalar expression in the kernel). Within the same numeric category (integer/floating-point), the operand with the larger bit width is promoted; when the bit widths are equal, the type of lhs is used. When an integer and a floating-point operand are mixed, both operands are converted to DT_FP32 before comparison. |
 
 ## Constraints
 
-- **Scalars only**: Used in scenarios such as loop boundaries and index computation.
-- **Elementwise minimum value of tiles**: pypto_pro.language.minimum is used.
-- **No multi-parameter support**: Only two parameters are accepted. min(a, b, c) is not supported.
-- **Same-type constraint**: Both operands must be of the same type (either integers or floating-point numbers). Mixing the two types ( int or float) will result in an error.
+- **Applicable scope**: This API is used only for obtaining the minimum of scalars, and is commonly used for loop bounds and index computation. For element-wise minimum over a Tile, use **pypto_pro.language.minimum**.
 
 ## Return Value
 
-Returns the smaller scalar value between lhs and rhs.
+Returns the smaller scalar value of lhs and rhs.
 
 ## Examples
 

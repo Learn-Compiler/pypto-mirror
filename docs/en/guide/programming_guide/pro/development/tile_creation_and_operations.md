@@ -1,6 +1,6 @@
 # Tile Creation and Operations
 
-<!-- md-trans-meta sourceCommit=9b7bdfee71cb3d042ffa18eef9b06e4d75bb0545 translatedAt=2026-11-15T02:21:56.936Z pushedAt=2026-11-18T06:03:01.358Z nl=2 -->
+<!-- md-trans-meta sourceCommit=5705e20979dc41afea2c30b9a9e8bba6e2590930 translatedAt=2026-12-08T01:33:42.954Z pushedAt=2026-12-21T06:39:04.358Z nl=2 -->
 
 A Tile represents a two-dimensional data block in the on-chip Buffer of the AI Core. It records information such as its shape, data type, memory space, layout, and bound address, and serves as the basic object of operation for data movement and computation APIs.
 
@@ -41,7 +41,7 @@ tile_type = pypto_pro.language.TileType(
 | layout | Physical layout of the Tile, such as ND, DN, NZ, ZN, NN, or ZZ. If omitted, the default value is derived based on the memory space. |
 | fractal | Fractal size. The default value can be derived for some memory spaces and data types. |
 | pad | Padding mode of the invalid region. |
-| compact | Compact arrangement of the valid Tile data in the buffer. The compact arrangement is used by default. |
+| compact | Compact layout of the valid tile data in the buffer. The default value is **1**. |
 
 valid_shape, pad, and compact are mainly used for tail blocks and special layout scenarios. They do not change the buffer size bound by make_tile or make_tile_group. For complete constraints, see [pypto_pro.language.TileType](../../../../api/pro_api/SIMD-API/basic_data_structures/TileType.md).
 
@@ -230,7 +230,7 @@ The slice must be two-dimensional, step supports only 1, and the start and end p
 |:---|:---|:---|
 | UB | ND, DN, NZ | ND/DN: the start address of the subview must be 32-byte aligned; NZ: row 16, column C0 |
 | L1 Buffer | ND, DN, NZ, ZN | ND/DN: the start address of the subview must be 32-byte aligned; NZ: row 16, column C0; ZN: row C0, column 16 |
-| L0C Buffer | NZ | Both row and column are 16 |
+| L0C Buffer | NZ | fractal=1024: both the row and column numbers are 16; fractal=512: row 16, column C0 |
 
 The start point of the subview must be aligned as specified in the preceding table, where C0 is determined by the dtype. The frontend checks only compile-time constants, and the caller is responsible for ensuring alignment of the runtime start point.
 
@@ -251,7 +251,7 @@ tail_type = pl.TileType(
 )
 ```
 
-Only when valid_shape is omitted in TileType or all dimensions are specified as -1 can you use pypto_pro.language.set_validshape to set the valid range of the current access after obtaining a specific Tile. Each dimension must be greater than 0 and must not exceed the corresponding dimension of the Tile:
+Only when the TileType omits **valid_shape** or specifies **-1** for all dimensions can **pypto_pro.language.set_validshape** be used to set the valid range of the current access after a specific tile is obtained. Each dimension of the valid shape must be a non-negative integer and must not exceed the corresponding physical dimension:
 
 ```python
 import pypto_pro.language as pl

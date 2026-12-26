@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.atan2
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:40:55.705Z pushedAt=2026-12-21T06:38:38.175Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Determines the quadrant based on the signs of y and x, and computes the polar angle of coordinates $(x, y)$ relative to the positive direction of the x-axis. The result is expressed in radians.
 
@@ -59,9 +61,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def atan2_example(
-    y: pl.Tensor[[1, 64], pl.DT_FP32],
-    x: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    y,
+    x,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.atan2(y[0, tid], x[0, tid])

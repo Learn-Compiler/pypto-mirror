@@ -166,7 +166,6 @@ for kj in pl.range(0, M_ITER):        # Second pipeline
 
 In the pypto_pro.language.jit API, configure it through the PipelineConfig parameter:
 
-
 | Parameter    | Description                                                                                                                                                                                                      |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | preload | Indicates the number of iterations that the upstream core computes in advance. The type is int or list[int]. When a single integer is passed, all pipeline loops in the kernel share this value. When a list is passed, each pipeline loop is configured separately in source code order. A loop with a value of 0 is not rewritten into a pipeline; only inter-core synchronization is inserted into the original serial loop. |

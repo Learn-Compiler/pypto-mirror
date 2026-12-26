@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.bitcast
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:41:07.964Z pushedAt=2026-12-21T06:38:38.176Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Reinterprets the binary bit pattern of the source operand as the specified fixed-width data type without performing numeric conversion, rounding, or saturation.
 
@@ -64,8 +66,8 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def fp32_bits(
-    source: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_UINT32],
+    source,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.bitcast(source[0, tid], pl.DT_UINT32)

@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.warp_active_mask
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:53:01.541Z pushedAt=2026-12-21T06:38:38.238Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Obtains the active lane set of the warp at the current instruction position and encodes it into a 32-bit unsigned integer. This API does not check service conditions. Instead, it directly records which lanes are executing the current instruction.
 
@@ -53,7 +55,7 @@ WARP_SIZE = 32
 
 
 @pl.vector_function(mode="simt", max_threads=WARP_SIZE)
-def warp_active_mask_example(output: pl.Tensor[[2, WARP_SIZE], pl.DT_UINT32]):
+def warp_active_mask_example(output):
     tid = pl.simt.linear_thread_idx()
     lane = pl.simt.lane_id()
     if lane < pl.simt.warp_size() // 2:

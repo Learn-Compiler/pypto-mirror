@@ -1,6 +1,6 @@
 # F7XXXX-F8XXXX
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T01:46:55.553Z pushedAt=2026-11-18T06:03:01.325Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:09:43.290Z pushedAt=2026-12-21T06:39:04.339Z nl=2 -->
 
 ## F70001 COMPILE_AICORE_FAILED
 
@@ -12,7 +12,7 @@ The AI Core kernel compilation phase fails.
 
 - CCE source code generation fails (`GEN_AICORE_FILE_FAILED`).
 - CCE compilation command execution fails (`COMPILE_CCEC_FAILED`).
-- Linking fails (`LINK_FAILED`), commonly due to unresolved symbols in parallel compilation.
+- Link failure (`LINK_FAILED`), commonly seen in unprocessed symbols during parallel compilation.
 
 **Solution**
 
@@ -23,7 +23,7 @@ The AI Core kernel compilation phase fails.
 
 **Error Description**
 
-The AI Core kernel fails to be launched from the host side.
+The AI Core kernel fails to be delivered from the host side.
 
 **Possible Causes**
 
@@ -71,7 +71,7 @@ Host-side register address mapping fails: `Map reg addr fail, maybe others are u
 
 1. **Retry in place first (preferred)**
    Keep `TILE_FWK_DEVICE_ID` (or `ASCEND_DEVICE_ID`) unchanged and rerun the same test case at short intervals (2 to 3 times recommended). Most F71008 errors disappear after retries.
-2. **Full-scale diagnosis (only if the failure persists)**
+2. **Full diagnosis (perform only if the failure persists)**
    - Run `npu-smi info` to check the overall occupancy.
    - Run `fuser -v /dev/davinci<CHIP_ID>` to locate the occupying process. After killing it with a timeout, confirm that the residual process has been fully cleaned up.
    - An HBM occupancy of about 3 to 9 GB usually indicates that a live NPU context still exists.
@@ -102,7 +102,7 @@ Host-side stream synchronization fails: `DynamicLaunchSynchronize` in `LaunchAic
 
 **Error Description**
 
-The schedule AI CPU and AI Core handshake times out, and the scheduling thread cannot start normally.
+The handshake between the Schedule AI CPU and the AI Core times out, and the scheduling thread cannot start normally.
 
 **Possible Causes**
 
@@ -139,10 +139,10 @@ Ctrl AI CPU control flow execution fails (devTask construction or stitch process
    @pypto.frontend.jit(debug_options={"runtime_debug_mode": 3})
    ```
 
-   After executing the use case, run [verify_dep_correctness.py](../../../../../tools/runtime_verifier/verify_dep_correctness.py) in the output directory:
+   After executing the use case, run the following command in the output directory:
 
    ```bash
-   python tools/runtime_verifier/verify_dep_correctness.py <dump_dir>
+   python tools/verify_dep_correctness.py <dump_dir>
    ```
 
    Validation rules:
@@ -208,9 +208,9 @@ The operator precision is abnormal, and workspace memory reuse overlap or corrup
 1. **Check input initialization**: Ensure that the inputs and outputs are correctly initialized.
 2. **Check tensor continuity**: MACHINE-related operators require contiguous input/output (`tensor.is_contiguous()`). Non-contiguous tensors may cause exceptions.
 3. **Expand workspace**: In `python/pypto/frontend/parser/entry.py`, expand `workspace_tensor` by 10 times. If the issue disappears, it indicates that the workspace size is underestimated.
-4. **Internal self-management of workspace**: Modify `PrepareDevProgArgs` in [device_launcher.h](../../../../../framework/src/machine/runtime/launcher/device_launcher.h) to disable external workspace passing and use internal `AllocDev` instead.
-5. **Leaf-level memory overlap detection**: Enable `ENABLE_DUMP_OPERATION=1` + `runtime_debug_mode=1`, and after running, execute [schema_memory_check.py](../../../../../tools/runtime_verifier/schema_memory_check.py):
+4. **Internal self-management of workspace**: Modify `PrepareDevProgArgs` in `framework/src/machine/runtime/device_launcher.cpp` to disable external workspace passing and use internal `AllocDev` instead.
+5. **Leaf-level memory overlap detection**: Enable `ENABLE_DUMP_OPERATION=1` + `runtime_debug_mode=1`, and after running, execute:
 
    ```bash
-    python3 tools/runtime_verifier/schema_memory_check.py -d <device_log_dir> -t <dyn_topo.txt_path>
+    python3 tools/schema/schema_memory_check.py -d <device_log_dir> -t <dyn_topo.txt_path>
     ```

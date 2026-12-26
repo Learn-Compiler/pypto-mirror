@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.fma
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:44:22.884Z pushedAt=2026-12-21T06:38:38.193Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Performs fused multiply-add operations. Multiplication and addition are completed in one fused operation, and the intermediate product is not rounded separately. The computation formula is as follows:
 
@@ -51,10 +53,10 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def linear(
-    source: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_FP32],
-    scale: pl.DT_FP32,
-    bias: pl.DT_FP32,
+    source,
+    output,
+    scale,
+    bias,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.fma(source[0, tid], scale, bias)

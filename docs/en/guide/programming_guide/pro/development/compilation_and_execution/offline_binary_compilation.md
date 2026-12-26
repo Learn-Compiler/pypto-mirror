@@ -1,6 +1,6 @@
 # Offline Binary Compilation
 
-<!-- md-trans-meta sourceCommit=c5e0cd8968ede57b6becf06017dfd0301c567ef2 translatedAt=2026-11-15T02:23:25.725Z pushedAt=2026-11-18T06:03:01.357Z nl=2 -->
+<!-- md-trans-meta sourceCommit=8e9307333c00255332911df53837847f14a8fc6a translatedAt=2026-12-08T01:29:38.217Z pushedAt=2026-12-21T06:39:04.351Z nl=2 -->
 
 PyPTO Pro Kernel can be integrated into the offline build process of an operator project to generate AI Core binaries distributed with the operator package. Offline compilation requires preparing the Device-side Kernel, Host-side Tiling, and operator project build configuration.
 
@@ -34,14 +34,14 @@ The directories directly related to PyPTO Pro offline compilation are as follows
 └── CMakeLists.txt
 ```
 
-| file or directory | Description |
-| --- | --- |
-| `${op_name}_def.cpp` | Defines the inputs, outputs, attributes, and data types of the operator. |
-| `${op_name}_infershape.cpp` | Infers the output shape and data type. |
-| `${op_name}_tiling.cpp` | Computes TilingData, TilingKey, BlockDim, and Workspace. |
-| `${op_file}.py` | Implements the Device-side Kernel. |
-| `test_aclnn_${op_name}.cpp` | Calls and verifies the operator through the aclnn API. |
-| `op_graph` | Stores the Graph Infer and operator prototype registration required for graph mode. It is not needed when only aclnn is used. |
+| Directory or File                    | Description                                                                   |
+| ------------------------------------ | ----------------------------------------------------------------------------- |
+| `${op_name}_def.cpp`                 | Defines the input, output, attributes, and data type of the operator.         |
+| `${op_name}_infershape.cpp`          | Infers the output shape and data type.                                        |
+| `${op_name}_tiling.cpp`              | Computes TilingData, TilingKey, BlockDim, and Workspace.                      |
+| `${op_file}.py`                      | Implements the device-side Kernel.                                            |
+| `test_aclnn_${op_name}.cpp`          | Calls and verifies the operator through the aclnn API.                        |
+| `op_graph`                           | Saves the content required by graph mode, such as Graph Infer and operator prototype registration; not required when only aclnn is used. |
 
 ## Implementing a Kernel with PyPTO Pro
 
@@ -138,6 +138,32 @@ compiled = torch.compile(model, backend=npugraph_ex.get_npu_backend(compiler_con
 
 During verification, confirm the static installation package of the target operator, the installation and reselect results, the static Kernel names in the captured graph, and the node changes before and after SuperKernel optimization. Some graph backends continue to run the ordinary binary after a recompile failure; passing accuracy alone or enabling a graph-level switch does not prove that static compilation or fusion has taken effect.
 
+## AI CPU Kernel Offline Compilation <a id="aicpu-kernel-offline-compilation"></a>
+
+The AI CPU Kernel uses an independent offline compilation process. During compilation, the codegen mechanism first generates the .cpp/.h files and the operator JSON file that run on the AI CPU. After the operator code is merged into the ops-transformer repository, offline compilation and packaging are completed through the compilation toolchain of the ops-transformer repository. The overall process is as follows:
+
+1. During the configuration phase, the operator project CMake calls the AI CPU code generation entry provided by PyPTO.
+   (`pypto_pro/runtime/opc/pypto_aicpu_codegen_cli.py`, triggered by `enable_pypto_aicpu_kernel`):
+
+   ```bash
+   python pypto_aicpu_codegen_cli.py --py-file <op>.py --out-dir <gen> \
+       --op-file <op_file> --soc ascend950 [--arch 3510] [--op-type <T>]
+   ```
+
+2. Generate three types of artifacts:
+
+   - Args header file: a flat parameter structure shared by the Host and the Device;
+   - Adaptation TU: CpuKernel adaptation code in the `REGISTER_CPU_KERNEL` form (with the `RunCpuKernel` entry),
+     which internally wraps the bare function body from the same source as JIT fast-launch;
+   - opInfo JSON: an operator registration item whose `functionName` is `RunCpuKernel` and whose `kernelSo` points to the target library.
+3. Compile, link (merge into `libtransformer_aicpu_kernels.so` with `--whole-archive`), and merge the JSON.
+   (`cust_aicpu_kernel.json`) and installation fully reuse the existing AI CPU custom package chain of the operator project.
+
+Constraints:
+
+- Offline-delivered AI CPU Kernel parameters support only Tensor and pointer types (None at runtime is processed as a null pointer); parameters such as TILING are not supported.
+- AI CPU Kernel does not participate in SuperKernel fusion.
+
 ## Configuring CMakeLists.txt
 
 Call `enable_pypto_kernel(<op_file>)` in `op_host/CMakeLists.txt`, and place this call before `add_modules_sources` or `add_modules_sources_with_soc`:
@@ -223,5 +249,9 @@ bash build.sh --pkg --soc=${soc_version} \
 ```
 
 If `--vendor_name` is not specified, the custom operator package name defaults to `custom`.
+
+Normal dynamic binary compilation executes AST parsing, IR Pass, and CCE code generation in parallel by TilingKey. Each OPC compilation process uses at most 32 code generation units by default, and is limited by CPU affinity, the number of Keys, and the available slots of the Make jobserver. Each code generation unit generates source code independently, and the OPC process aggregates the results in the original Key order before invoking the backend for compilation and linking. The static compilation and SuperKernel compilation paths do not use this parallel strategy.
+
+In a Make build, code generation starts from the currently available jobserver tokens and continuously attempts to obtain newly released tokens during runtime, gradually increasing concurrency. Each code generation process occupies one slot from initialization to exit. After a process completes the current Key, it continues to process the pending Keys, and exits when there are no pending Keys. After the OPC confirms that a process has exited, it returns the corresponding extra tokens. When the jobserver is unavailable, serial code generation is used. When OPC runs independently, the limit is applied to each OPC process separately; when compiling multiple operators or dtypes simultaneously, the total CPU and memory budget must be allocated accordingly. When any Key generation fails, the OPC stops obtaining tokens, terminates the remaining code generation processes, and returns the borrowed tokens. Error information and code generation unit logs are saved in `kernel_meta/pypto_codegen.log` of that compilation instance. When a standard OPC process receives `SIGTERM` or `Ctrl+C` during the code generation phase, it cleans up the code generation units and returns the Make jobserver tokens. `SIGKILL` (including forced termination by OOM) cannot trigger the Python cleanup logic; if the embedding program defines a custom `SIGTERM` handler, its processing behavior is retained.
 
 After the build is complete, the operator installation package is generated in `build_out` in the project root directory. After installing the operator package, you can invoke it through aclnn. For graph mode, you also need to provide the related deliverables in `op_graph`.

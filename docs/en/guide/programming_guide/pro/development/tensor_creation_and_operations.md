@@ -1,6 +1,6 @@
 # Tensor Creation and Operation
 
-<!-- md-trans-meta sourceCommit=49bc24272650cd25cb1f5a7deb56c69c0bd44492 translatedAt=2026-11-15T02:20:51.790Z pushedAt=2026-11-18T06:03:01.355Z nl=2 -->
+<!-- md-trans-meta sourceCommit=315754867d9a6731dd5a021a90d7b4f687db500b translatedAt=2026-12-08T01:32:53.650Z pushedAt=2026-12-21T06:39:04.356Z nl=2 -->
 
 A Tensor describes multidimensional data in GM and serves as the input or output of a Kernel, or as a data view constructed from a raw pointer. A Tensor records information such as the data type, shape, stride, and layout, but it is not responsible for allocating GM memory. The on-chip buffer used for Kernel computation is represented by a Tile. For details, see [Tile Creation and Operation](tile_creation_and_operations.md).
 
@@ -31,7 +31,7 @@ nz_tensor: pl.Tensor[[64, 128], pl.DT_FP16, pl.NZ]
 
 The layout annotation only describes the arrangement of existing data in GM; it does not perform data conversion between different layouts. Data conversion is performed by the data movement APIs that support the corresponding formats.
 
-### Input and Output Direction Annotation
+### Input and Output Annotation
 
 When using Profiling to collect Kernel information, you can declare the parameter direction through the pypto_pro.language.Input or pypto_pro.language.Output enumeration values in the Tensor type annotation:
 
@@ -51,7 +51,7 @@ pypto_pro.language.Input indicates input, and pypto_pro.language.Output indicate
 
 In the bracket form, direction can be declared together with layout and memref. It is recommended to place direction at the end of the annotation, for example, `pl.Tensor[[64, 128], pl.DT_FP16, pl.NZ, pl.Output]`. The call form also supports passing direction as the third parameter, for example, `pl.Tensor([64, 128], pl.DT_FP16, pl.Output)`.
 
-The direction annotation only affects the Tensor input and output information in the Profiling result and does not change the read/write semantics of the Kernel. For the complete syntax and constraints, see [pypto_pro.language.Tensor](../../../../api/pro_api/SIMD-API/basic_data_structures/Tensor.md).
+The input/output annotation only affects the tensor input and output information in the Profiling results; it does not change the read/write semantics of the kernel. For the complete syntax and constraints, see [pypto_pro.language.Tensor](../../../../api/pro_api/SIMD-API/basic_data_structures/Tensor.md).
 
 ### Shape Declaration Method
 
@@ -93,8 +93,6 @@ pypto_pro.language.make_tensor(
 ```
 
 ptr can be a pypto_pro.language.Ptr or an existing tensor. The new tensor shares the same GM address range as the source object; make_tensor does not allocate memory, nor does it copy or rearrange data.
-
-make_tensor also supports three optional parameters, `depth`, `fwd_ids`, and `bwd_ids`, which are used to declare a segment of workspace as a cross-core shared buffer between Cube and Vector. They take effect only in the [automatic CV parallel pipeline](../advanced_programming/auto_parallel_pipeline.md) scenario and are ignored when automatic pipelining is not enabled.
 
 ### Creating a Contiguous Tensor View
 

@@ -1,5 +1,7 @@
 # pypto_pro.language.fillpad
 
+<!-- md-trans-meta sourceCommit=314425bec8cc20d3d4feb22a310b695ca0365a66 translatedAt=2026-12-08T01:33:24.532Z pushedAt=2026-12-21T06:38:38.158Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,9 +14,9 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
-Fills the padding region outside the valid data of a Tile, for padding tail-block data before subsequent computations. On the UB path, data is preserved according to the valid region of src, and the remaining specified region is filled. On the L1 Buffer path, only out is zero-filled, and the valid data must be loaded into out before the call. The fill value and layout constraints depend on the storage space in which the Tile resides. mode selects the address and shape relationship between the source and destination Tiles. For details about the mode definition, see [pypto_pro.language.FillPadMode](../basic_data_structures/FillPadMode.md).
+Retains valid data and fills the padding area of the Tile for tail block padding. For mode description, see [pypto_pro.language.FillPadMode](../basic_data_structures/FillPadMode.md).
 
 ## Prototype
 
@@ -26,8 +28,8 @@ pypto_pro.language.fillpad(out: Tile, src: Tile, *, mode: FillPadMode=FillPadMod
 
 | Parameter| Input/Output| Description|
 |---|---|---|
-| out | Output| Destination tile, which is located in UB or L1 Buffer and stores the padding result. The 4-bit, 8-bit, 16-bit, and 32-bit storage types are supported. For details about the layout, padding, and mode requirements, see [Constraints](#constraints).|
-| src | Input| Source Tile, which must reside in the same Buffer as out, with the same element bit width as out. On the UB path, the valid Shape of src specifies the data range to be preserved. On the L1 Buffer path, valid data is not copied from src. For details about the initialization requirements and zero-fill boundaries, see [Constraints](#constraints).|
+| out | Output | Destination tile, located in UB or L1 Buffer, supporting 4-, 8-, 16-, and 32-bit storage types. For specific constraints, see [Constraints](#constraints). |
+| src | Input | Source Tile, which must be in the same Buffer as out, with the same element bit width as out. For specific constraints, see [Constraints](#constraints). |
 | mode | Input| (Optional) [pypto_pro.language.FillPadMode](../basic_data_structures/FillPadMode.md) enumeration value. The default value is FillPadMode.NORMAL. It must be determined at compile time.|
 
 ## Return Value
@@ -38,21 +40,16 @@ None
 
 ### UB Tile
 
-- out must have a valid pad attribute configured, for example, pypto_pro.language.TilePad.zero.
-- The number of valid rows of src must not exceed the number of valid rows of out, and the number of valid rows of out must not exceed its physical row count. The number of valid columns of src must not exceed the physical column count of out.
-- Within the valid rows of src, the fill range extends from after the valid columns of src to the end of the physical columns of out; after the valid rows of src, full rows are filled up to the valid row count of out. Physical rows of out after its valid rows are not guaranteed to be filled. To pad the entire destination Tile, set the valid Shape of out to its physical Shape.
-- In NORMAL mode, the source and destination have the same physical Shape and different addresses.
-- In EXPAND mode, the physical Shape of out must not be smaller than that of src in any dimension, and the source and destination have different addresses.
-- In INPLACE mode, the source and destination have the same physical Shape and must share the same address. The valid data is retained at the original address.
-- When 4-bit types are used, Shape counts logical elements, and the last dimension of the physical Shape must satisfy the packing requirement that two elements share one byte.
+- **out.pad** must be configured to **TilePad.zero**, **TilePad.max**, or **TilePad.min**.
+- Within the valid rows of **src**, pad to the end of the physical columns of **out**, and then fill all subsequent rows up to the valid row count of **out**.
+- The valid row count of **src** must not exceed the valid row count of **out**. **NORMAL** and **INPLACE** require the same physical shape, and **INPLACE** also requires sharing the same address. **EXPAND** requires that the physical shape of each dimension of the target is not smaller than that of the source.
 
 ### L1 Buffer Tile
 
-- When NORMAL mode and NZ layout are used, out and src must be of the same Tile type, including data type, physical Shape, valid Shape, and pad configuration.
-- The current L1 Buffer path is used for zero-fill. Create the source and destination Tiles with pypto_pro.language.TilePad.null; other pad policies used for UB should not be applied directly to this path.
-- Before the call, the valid data to be preserved must be loaded into out. This path fills only the padding of out and does not copy valid data from an independent src. The zero-fill boundary is determined by the valid Shape of out; the runtime valid Shape of src is not used.
-- `pypto_pro.language.fillpad(tile, tile)` can be called on an initialized L1 Buffer Tile to zero-fill outside the existing valid data.
-- EXPAND and INPLACE modes are intended for UB Tiles and are not used for L1 Buffer Tiles.
+- Only **NORMAL** is supported, and the source and target Tile types must be consistent.
+- **pad** only supports **TilePad.null** and **TilePad.zero**, both of which perform zero padding.
+- Only performs in-place zero padding according to the valid shape of **out**, without copying **src**.
+- Performs zero padding on the tail rows and right-side column blocks in 32-byte whole blocks, without clearing the padding within the last block of valid rows.
 
 ## Examples
 

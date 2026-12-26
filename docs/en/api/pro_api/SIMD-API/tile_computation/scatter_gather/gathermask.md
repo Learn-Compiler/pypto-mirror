@@ -39,7 +39,7 @@ None
 - pattern_mode must be determined at compile time and takes a value from 1 to 7.
 - out has the same data type as src, uses a row-major layout, and must satisfy the alignment requirements of the corresponding Tile.
 - For 8-, 16-, and 32-bit elements, the number of columns extracted per row is determined by pattern_mode, and out must provide contiguous storage space for that result.
-- For 64-bit elements, the extracted results of all valid source rows are written out by concatenation, without inserting inter-row padding according to the physical column count of out. Let K be the number of elements selected per row and R be the number of valid rows; contiguous space for R * K elements must be provided, for example, by using a destination Tile with valid shape [1, R * K].
+- For 64-bit elements, the extracted results of all valid source rows are written out by concatenation, without inserting inter-row padding according to the physical column count of out. Let K be the number of elements selected per row and R be the number of valid rows; contiguous space for `R*K` elements must be provided, for example, by using a destination Tile with valid shape [1, R*K].
 
 ## Examples
 

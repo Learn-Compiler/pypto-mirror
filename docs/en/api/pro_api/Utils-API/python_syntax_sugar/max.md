@@ -1,5 +1,7 @@
 # pypto_pro.language.max
 
+<!-- md-trans-meta sourceCommit=f9739cdfe450ea07e7b5499d7c358bb54c5ed7c6 translatedAt=2026-12-08T01:57:37.611Z pushedAt=2026-12-21T06:38:38.251Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,9 +14,9 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
-In the kernel code, you can directly use the built-in Python function max(lhs, rhs). During compilation, the function is automatically converted to pypto_pro.language.max(lhs, rhs), which returns the larger value of the two scalars.
+In Kernel code, the Python built-in max(lhs, rhs) can be used directly. It is automatically converted to pypto_pro.language.max(lhs, rhs) at compile time to obtain the larger of two scalars.
 
 ## Prototype
 
@@ -28,21 +30,18 @@ pypto_pro.language.max(
 
 ## Parameters
 
-| Parameter| Input/Output| Description|
+| Parameter | Input/Output | Description |
 |---|---|---|
-| lhs | Input| Left operand (a Python int, Python float, or integer or floating-point scalar expression in the kernel).|
-| rhs | Input| Right operand (a Python int, Python float, or integer or floating-point scalar expression in the kernel).|
+| lhs | Input | Left operand (Python int, Python float, or an integer or floating-point scalar expression in the Kernel). |
+| rhs | Input | Right operand (Python int, Python float, or an integer or floating-point scalar expression in the Kernel). Within the same numeric category (integer/floating-point), the operand with the larger bit width is promoted; when the bit widths are equal, the type of lhs is used. When an integer and a floating-point operand are mixed, both operands are converted to DT_FP32 before comparison. |
 
 ## Constraints
 
-- **Scalars only**: used in scenarios such as loop boundaries and index computation.
-- **Elementwise maximum value of tiles**: [pypto_pro.language.maximum](../../SIMD-API/tile_computation/elementwise/maximum.md) is used.
-- **No multi-parameter support**: Only two parameters are accepted. max(a, b, c) is not supported.
-- **Same-type constraint**: Both operands must be of the same type (either integers or floating-point numbers). Mixing the two types ( int or float) will result in an error.
+- **Applicable scope**: This API is used only to obtain the maximum value of scalars, and is commonly used for loop bounds and index computation. For element-wise maximum on a Tile, use [pypto_pro.language.maximum](../../SIMD-API/tile_computation/elementwise/maximum.md).
 
 ## Return Value
 
-Returns the larger scalar value between lhs and rhs.
+Returns the larger scalar value of lhs and rhs.
 
 ## Examples
 

@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.block_dim
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:38:50.198Z pushedAt=2026-12-21T06:38:38.167Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Obtains the number of threads in the current SIMT thread block along the X, Y, and Z dimensions.
 
@@ -46,7 +48,7 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def write_block_dim_x(
-    output: pl.Tensor[[1, 256], pl.DT_UINT32],
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     dimensions = pl.simt.block_dim()

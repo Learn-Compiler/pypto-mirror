@@ -1,5 +1,7 @@
 # pypto.exp
 
+<!-- md-trans-meta sourceCommit=be95c5b664899fc5cca80507de91035d8dcb622a translatedAt=2026-12-08T02:05:30.160Z pushedAt=2026-12-21T06:38:38.258Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -11,8 +13,17 @@
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id4 -->
+- Kirin 9030 processors: Supported
+<!-- end id4 -->
+<!-- npu="x90" id5 -->
+- Kirin X90 processors: Supported
+<!-- end id5 -->
+<!-- npu="9050" id10 -->
+- Kirin 9050 processors: Supported
+<!-- end id10 -->
 
-## Description
+## Function Description
 
 Computes the exponential of e for each element in the input tensor element-wise and returns a tensor with the same shape as the input.
 
@@ -24,10 +35,10 @@ pypto.exp(input, precision_type=pypto.PrecisionType.INTRINSIC) -> Tensor
 
 ## Parameters
 
-| Parameter| Type| Description|
+| Parameter | Input/Output | Description |
 |:-----|:-----|:-----|
-| input | Tensor | Source operand.<br>Supported type: Tensor.<br>Supported data types of a tensor: DT_FP16, DT_BF16, and DT_FP32. <br>Empty tensors are not supported. 1 to 4 dimensions are supported. The shape size must not exceed 2147483647 (INT32_MAX).|
-| precision_type | (Optional) PrecisionType| Precision mode of the exponential operation. The default value is `PrecisionType.INTRINSIC`.<br>**INTRINSIC**: directly uses chip instructions for computation, which is faster.<br>**HIGH_PRECISION**: uses a higher-precision computation method to reduce precision loss.|
+| input | Input | Source operand.<br>Supported type: Tensor.<br>Supported data types of Tensor: DT_FP16, DT_BF16, DT_FP32.<!-- npu="x90,9030,9050" id9 -->For the supported data type range of Kirin, see [Tensor Data Type Description](#constraints).<!-- end id9 --><br>Empty tensors are not supported. Supported dimensions: 1 to 4. Shape Size must not exceed 2147483647 (INT32_MAX). |
+| precision_type | Input | Optional parameter of the PrecisionType type.<br>Precision mode of the exponent operation. The default value is `PrecisionType.INTRINSIC`.<br>**INTRINSIC**: Directly uses chip instructions for computation, which is faster.<br>**HIGH_PRECISION**: Uses a higher-precision computation method to reduce precision loss. |
 
 ## Return Value
 
@@ -36,6 +47,18 @@ Returns the output tensor. Its data type and shape are the same as those of inpu
 ## Constraints
 
 1. Tensor inputs do not support the `TileOpFormat.TILEOP_NZ` format.
+   <!-- npu="x90,9030,9050" id6 -->
+2. A tensor supports the following data types:
+   <!-- npu="9030" id7 -->
+   - Kirin 9030 processors: DT_FP16 and DT_FP32
+   <!-- end id7 -->
+   <!-- npu="x90" id8 -->
+   - Kirin X90 processors: DT_FP16 and DT_FP32
+   <!-- end id8 -->
+   <!-- npu="9050" id11 -->
+   - Kirin 9050 processors: DT_FP16 and DT_FP32
+   <!-- end id11 -->
+<!-- end id6 -->
 
 ## Examples
 

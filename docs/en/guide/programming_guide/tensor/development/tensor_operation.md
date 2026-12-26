@@ -1,6 +1,6 @@
 # Tensor Operations
 
-<!-- md-trans-meta sourceCommit=738df57b50d11823754694d197429510c844e5cb translatedAt=2026-11-15T03:02:13.182Z pushedAt=2026-11-18T06:03:01.409Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:38:13.524Z pushedAt=2026-12-21T06:39:04.363Z nl=2 -->
 
 ## Mathematical Operations
 
@@ -8,7 +8,7 @@ PyPTO provides a comprehensive set of operations for tensor computation, designe
 
 ### Vector Operations
 
-Vector operations perform element-wise computations on tensors, applicable to various basic mathematical operations.
+Vector operations perform element-wise computation on a tensor and are applicable to various basic mathematical operations.
 
 - Arithmetic operations
 

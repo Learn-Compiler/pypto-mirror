@@ -1,10 +1,10 @@
 # QuantIndexerProlog Operator Performance Optimization Case
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T02:45:01.947Z pushedAt=2026-11-18T06:03:01.395Z nl=2 -->
+<!-- md-trans-meta sourceCommit=ba44147c3a28dcf10131e6d7605b8730a4c3448a translatedAt=2026-12-08T01:36:48.476Z pushedAt=2026-12-21T06:39:04.363Z nl=2 -->
 
 ## Task and Objective
 
-The DeepSeekV3.2-Exp network introduces the Indexer module. The first half of the computation in this module is referred to as IndexerProlog computation, and the computation flow of its quantized version is as follows:
+In the DeepSeek-V3.2-Exp network, an Indexer module is introduced. The computation in the first half of this module is referred to as IndexerProlog computation. The computation flow of its quantized version is as follows:
 
 ![](../../../figures/tensor/docs_models_deepseek-v3-2-exp_figures_IndexerPrologQuant.png)
 

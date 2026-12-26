@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.cos
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:42:34.157Z pushedAt=2026-12-21T06:38:38.181Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the cosine of the source operand. The computation formula is as follows:
 
@@ -47,9 +49,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def cosine_wave(
-    phase: pl.Tensor[[1, 256], pl.DT_FP32],
-    output: pl.Tensor[[1, 256], pl.DT_FP32],
-    offset: pl.DT_FP32,
+    phase,
+    output,
+    offset,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.cos(phase[0, tid] + offset)

@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.norm4d
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:47:57.208Z pushedAt=2026-12-21T06:38:38.213Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Computes the Euclidean norm of four components in scaling mode to avoid unnecessary overflow or underflow caused by direct computation of the sum of squares.
 
@@ -54,11 +56,11 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def norm4d_example(
-    x: pl.Tensor[[1, 64], pl.DT_FP32],
-    y: pl.Tensor[[1, 64], pl.DT_FP32],
-    z: pl.Tensor[[1, 64], pl.DT_FP32],
-    w: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    x,
+    y,
+    z,
+    w,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.norm4d(x[0, tid], y[0, tid], z[0, tid], w[0, tid])

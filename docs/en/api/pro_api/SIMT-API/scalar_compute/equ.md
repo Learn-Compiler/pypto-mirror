@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.equ
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:43:00.094Z pushedAt=2026-12-21T06:38:38.185Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Performs an equal to or unordered comparison. Returns true if lhs or rhs is NaN, or the relationship lhs == rhs holds. Otherwise, returns false.
 
@@ -49,9 +51,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def equ_example(
-    lhs: pl.Tensor[[1, 64], pl.DT_FP16],
-    rhs: pl.Tensor[[1, 64], pl.DT_FP16],
-    output: pl.Tensor[[1, 64], pl.DT_BOOL],
+    lhs,
+    rhs,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.equ(lhs[0, tid], rhs[0, tid])

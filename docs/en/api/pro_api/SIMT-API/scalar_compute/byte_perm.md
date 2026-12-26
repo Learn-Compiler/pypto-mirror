@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.byte_perm
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:41:19.209Z pushedAt=2026-12-21T06:38:38.177Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Uses lhs as the lower four bytes and rhs as the upper four bytes to form an 8-byte source data, and then uses the selector to select four bytes in sequence to form the result. The $ith$ byte of the result uses the lower three bits of the $ith$ half-byte of the selector as the index. Indexes 0 to 3 correspond to the four bytes of lhs, and indexes 4 to 7 correspond to the four bytes of rhs.
 
@@ -50,10 +52,10 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def byte_perm_example(
-    lhs: pl.Tensor[[1, 64], pl.DT_UINT32],
-    rhs: pl.Tensor[[1, 64], pl.DT_UINT32],
-    selector: pl.Tensor[[1, 64], pl.DT_UINT32],
-    output: pl.Tensor[[1, 64], pl.DT_UINT32],
+    lhs,
+    rhs,
+    selector,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.byte_perm(lhs[0, tid], rhs[0, tid], selector[0, tid])

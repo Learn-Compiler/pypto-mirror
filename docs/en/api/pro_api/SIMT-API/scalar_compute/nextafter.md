@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.nextafter
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:47:40.043Z pushedAt=2026-12-21T06:38:38.212Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Returns the next representable DT_FP32 value from value in the direction specified by direction. If the values are equal, value is returned.
 
@@ -57,9 +59,9 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def nextafter_example(
-    value: pl.Tensor[[1, 64], pl.DT_FP32],
-    direction: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    value,
+    direction,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.nextafter(value[0, tid], direction[0, tid])

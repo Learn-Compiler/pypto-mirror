@@ -1,6 +1,6 @@
 # CV Fusion Computation
 
-<!-- md-trans-meta sourceCommit=50972549b8df8d831de411545a92c8acac5eac27 translatedAt=2026-11-15T02:12:14.787Z pushedAt=2026-11-18T06:03:01.347Z nl=2 -->
+<!-- md-trans-meta sourceCommit=190029905567a93ad68233d387bf4dfde019ac15 translatedAt=2026-12-08T01:32:05.952Z pushedAt=2026-12-21T06:39:04.355Z nl=2 -->
 
 PyPTO Pro supports combining Cube computation and Vector computation in the same Kernel. This document describes the execution model of hybrid Kernels, cross-core data transfer, and synchronization methods, and provides a basic Matmul+Softmax example followed by an advanced FlashAttention example that uses VF and prefetch pipelining.
 
@@ -59,7 +59,6 @@ For example, after Cube finishes writing to the workspace, it sends an event fro
 ```python
 import pypto_pro.language as pl
 
-
 with pl.section_cube():
     pl.store(workspace, cube_result, offsets)
     pl.system.set_cross_core(pipe=pl.PipeType.FIX, event_id=0)
@@ -73,7 +72,7 @@ Events must appear in pairs, and all participating cores must be able to reach t
 
 ### Automatic Synchronization and Parallel Pipelining
 
-For the configuration and usage of automatic synchronization and parallel pipelining, see [Automatic CV Parallel Pipelining](../advanced_programming/auto_parallel_pipeline.md). Using automatic pipelining requires satisfying the usage constraints described in that document. When these constraints cannot be met, the pipeline should be orchestrated manually, and the `set_cross_core` and `wait_cross_core` APIs described above should be used to explicitly configure cross-core synchronization.
+For the configuration and usage of automatic synchronization and parallel pipelining, see [Automatic CV Parallel Pipelining](advanced_programming/auto_parallel_pipeline.md). Using automatic pipelining requires meeting the usage constraints described in that document. If the constraints are not met, the pipeline should be orchestrated manually, and the `set_cross_core` and `wait_cross_core` APIs described above should be used to explicitly configure inter-core synchronization.
 
 ## Basic Example: Matmul+Softmax
 
@@ -247,7 +246,6 @@ def matmul_softmax_kernel(a: pl.Tensor[[pl.DYNAMIC, K_SIZE], pl.DT_FP16],
                     pl.expand_div(cur_exp, cur_exp, cur_global_sum, dim=0)
                     pl.store(out, cur_exp, [m_off, n_off])
 
-
 # Host-side call
 device_id = int(os.environ.get("TILE_FWK_DEVICE_ID", 0))
 device = f"npu:{device_id}"
@@ -314,7 +312,6 @@ def softmax_vf_init(global_max, global_sum, valid_rows: pl.DT_INT64):
     vf.store_align(global_max, max_reg, preg)
     vf.store_align(global_sum, sum_reg, preg)
 
-
 @pl.vector_function
 def softmax_vf_update_max(src_dn, global_max,
                           valid_rows: pl.DT_INT64, valid_n: pl.DT_INT64):
@@ -326,7 +323,6 @@ def softmax_vf_update_max(src_dn, global_max,
         src_reg = vf.load_align(src_dn, ni * VF_LANES)
         max_reg = vf.max(max_reg, src_reg, preg)
     vf.store_align(global_max, max_reg, preg)
-
 
 @pl.vector_function
 def softmax_vf_update_sum(src_dn, global_max, global_sum,
@@ -342,7 +338,6 @@ def softmax_vf_update_sum(src_dn, global_max, global_sum,
         sum_reg = vf.add(sum_reg, exp_reg, preg)
     vf.store_align(global_sum, sum_reg, preg)
 
-
 @pl.vector_function
 def softmax_vf_normalize(src_dn, dst_dn, global_max, global_sum,
                          valid_rows: pl.DT_INT64, valid_n: pl.DT_INT64):
@@ -357,7 +352,6 @@ def softmax_vf_normalize(src_dn, dst_dn, global_max, global_sum,
         out_reg = vf.div(exp_reg, sum_reg, preg)
         vf.store_align(dst_dn + ni * VF_LANES, out_reg, preg)
     vf.mem_bar(mode=pl.MemBarMode.VST_VLD)
-
 
 @pl.jit(auto_mutex=True)
 def matmul_softmax_vf_kernel(a: pl.Tensor[[pl.DYNAMIC, K_SIZE], pl.DT_FP16],
@@ -484,7 +478,6 @@ def matmul_softmax_vf_kernel(a: pl.Tensor[[pl.DYNAMIC, K_SIZE], pl.DT_FP16],
                                          cur_global_sum, valid_rows, valid_n)
                     pl.transpose(cur_out_nd, cur_out_dn)
                     pl.store(out, cur_out_nd, [m_off, n_off])
-
 
 # Call on the host side
 device_id = int(os.environ.get("TILE_FWK_DEVICE_ID", 0))

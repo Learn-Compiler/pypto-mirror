@@ -21,7 +21,7 @@ Loads data from Tile into registers in an aligned manner. Two register types are
 The reg_tensor mode supports both **contiguous movement** and **non-contiguous movement**. The **contiguous movement mode** is further divided into two modes: single-load mode and dual-load mode.
 
 - **reg_tensor single-load mode**: The VL (register length) amount of data is read from Tile and loaded into one reg_tensor.
-- **reg_tensor dual-load mode** (de-interleave): The 2*VL amount of data is read from Tile and loaded in an interleaved manner. The elements with even and odd indexes are separately moved into two reg_tensor (2 *VL) units.
+- **reg_tensor dual-load mode** (de-interleave): The 2*VL amount of data is read from Tile and loaded in an interleaved manner. The elements with even and odd indexes are separately moved into two reg_tensor (2*VL) units.
 
 During contiguous data movement, the dist keyword parameter can be used to configure the distribution mode of the moved data, enabling functions such as broadcast, upsampling, downsampling, and decompression. The following figure shows the contiguous movement mode. For details about the complete dist values and alignment constraints, see [Constraints](#constraints).
 

@@ -1,5 +1,7 @@
 # pypto_pro.language.const
 
+<!-- md-trans-meta sourceCommit=f9739cdfe450ea07e7b5499d7c358bb54c5ed7c6 translatedAt=2026-12-08T01:55:41.564Z pushedAt=2026-12-21T06:38:38.250Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Creates a compile-time constant scalar of a specified data type. It is used in scenarios where a scalar value with an explicitly specified type is required, for example, comparing with the tile of the pypto_pro.language.DT_INT32 type or initializing an index value.
 
@@ -28,10 +30,6 @@ result = pypto_pro.language.const(value, dtype, /)
 |---|---|---|
 | value | Input| Numeric constant, which can be a Python int or float constant.|
 | dtype | Input| Target data type, which can be pypto_pro.language.DT_INT8, pypto_pro.language.DT_INT16, pypto_pro.language.DT_INT32, pypto_pro.language.DT_INT64, pypto_pro.language.DT_UINT8, pypto_pro.language.DT_UINT16, pypto_pro.language.DT_UINT32, pypto_pro.language.DT_UINT64, pypto_pro.language.DT_FP16, pypto_pro.language.DT_FP32, pypto_pro.language.DT_BF16, or pypto_pro.language.DT_BOOL.|
-
-## Constraints
-
-None
 
 ## Return Value
 

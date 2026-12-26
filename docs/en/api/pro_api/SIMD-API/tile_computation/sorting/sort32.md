@@ -35,7 +35,7 @@ pypto_pro.language.sort32(dst: Tile, src: Tile, idx: Tile, tmp: Optional[Tile]=N
 
 | Parameter| Input/Output| Description|
 |---|---|---|
-| dst | Output| UB, RowMajor Tile; its dtype is the same as that of src and can only be DT_FP16 or DT_FP32. If src.valid_shape=[R,C], then dst.valid_shape must be [R,4C] for FP16 or [R,2C] for FP32. Since the hardware writes records in complete 32-element groups, the physical column count of dst must be no less than 4 * ceil32(C) or 2 * ceil32(C), respectively.|
+| dst | Output| UB, RowMajor Tile; its dtype is the same as that of src and can only be DT_FP16 or DT_FP32. If src.valid_shape=[R,C], then dst.valid_shape must be [R,4C] for FP16 or [R,2C] for FP32. Since the hardware writes records in complete 32-element groups, the physical column count of dst must be no less than `4 * ceil32(C)` or `2 * ceil32(C)`, respectively.|
 | src | Input| UB, RowMajor Tile, with dtype DT_FP16 or DT_FP32; each row is grouped by 32 consecutive valid values, and each group is sorted independently.|
 | idx | Input| UB, RowMajor, DT_UINT32 Tile; its valid column count must be at least C, and its physical column count must be at least ceil32(C). In tail blocks, index values beyond C do not need to be initialized. When idx.valid_shape[0]=1, the same row of indices is broadcast to all data rows of src; otherwise, the valid row count must equal R and indices are used row by row.|
 | tmp | Output| Optional, UB, RowMajor Tile; its dtype must be the same as that of src. It is required only when C % 32 != 0; see the formula below for the minimum column count. Its physical address must not overlap with src, idx, or dst.|

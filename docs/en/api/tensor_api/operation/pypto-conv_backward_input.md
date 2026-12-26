@@ -11,6 +11,15 @@
 <!-- npu="910b" id3 -->
 - Atlas A2 products: Supported
 <!-- end id3 -->
+<!-- npu="9030" id4 -->
+- Kirin 9030 processors: Not supported
+<!-- end id4 -->
+<!-- npu="x90" id5 -->
+- Kirin X90 processors: Not supported
+<!-- end id5 -->
+<!-- npu="9050" id6 -->
+- Kirin 9050 processors: Not supported
+<!-- end id6 -->
 
 ## Description
 
@@ -31,7 +40,7 @@ conv_backward_input(grad_output, input_size, weight, out_dtype, strides, padding
 | weight         | Input     | Convolution kernel tensor.<br>Its dimensions are consistent with those of grad_output (4D), and its data type must be consistent with that of grad_output.<br>Shape constraints: The value range of each dimension is [1, 1000000]; Kh and Kw must be within [1, 255], and Kh × Kw × 32bytes/sizeof(dtype) ≤ 65535.|
 | out_dtype      | Input     | Data type of the output tensor.<br>Supported types: DT_FP16 and DT_BF16. The data type must be consistent with that of grad_output.|
 | strides        | Input     | Convolution stride. Example: [1, 1].<br>Value range of each dimension: [1, 63].|
-| paddings       | Input     | Convolution padding. Example: [1, 1, 2, 2].<br>Value range of each dimension: [0, 255], and paddingH < (Kh-1) * dilationH + 1 and paddingW < (Kw-1) * dilationW + 1 must be satisfied.<br>Currently, only symmetric padding on both sides is supported, that is, padLeft == padRight and padTop == padBottom.|
+| paddings       | Input     | Convolution padding. Example: [1, 1, 2, 2].<br>Value range of each dimension: [0, 255], and `paddingH < (Kh-1) * dilationH + 1` and `paddingW < (Kw-1) * dilationW + 1` must be satisfied.<br>Currently, only symmetric padding on both sides is supported, that is, padLeft == padRight and padTop == padBottom.|
 | dilations      | Input     | Dilation rate of the dilated convolution. Example: [1, 1].<br>Value range of each dimension: [1, 63].|
 | groups         | Input     | Number of groups for group convolution. The default value is 1.<br>Currently, only 1 is supported.|
 

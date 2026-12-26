@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.normcdfinv
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:48:10.611Z pushedAt=2026-12-21T06:38:38.215Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,9 +14,9 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
-Computes the inverse function of the cumulative distribution function of the standard normal distribution. It mathematically satisfies $\Phi(result)=value$, and returns its floating-point approximation.
+Computes the inverse function of the cumulative distribution function of the standard normal distribution. It mathematically satisfies **$\Phi(result)=value$**, and returns its floating-point approximation.
 
 ## Prototype
 
@@ -26,18 +28,26 @@ pypto_pro.language.simt.normcdfinv(
 
 ## Parameters
 
-| Parameter| Input/Output| Description|
+| Parameter| Input/Output | Description |
 |---|---|---|
-| value | Input| Cumulative probability, which is of the scalar type. Only DT_FP32 is supported. The domain of real numbers is $[0, 1]$. The tensor or tile element needs to be accessed by subscript before being passed.|
+| value | Input | Cumulative probability, which is of the scalar type. Only DT_FP32 is supported. The domain of real numbers is $[0, 1]$. The tensor or tile element needs to be accessed by subscript before being passed. |
 
 ## Constraints
 
-- This API can only be called in the SIMT kernel, SIMT vector function, or SIMT helper.
-- The domain is described in mathematical semantics, and compile-time validation is not performed on the input value range. If the input is out of the range $[0, 1]$ (including positive and negative infinity) or is NaN, NaN is returned.
+This API can only be called in the SIMT kernel, SIMT vector function, or SIMT helper.
 
 ## Return Value
 
-Returns the standard normal distribution quantile. The data type is DT_FP32. If the input is 0 or 1, negative infinity or positive infinity is returned, respectively. If the input is 0.5, zero is returned.
+Returns the standard normal distribution quantile. The data type is DT_FP32. The special values are listed below.
+
+| Value | Return Value |
+|---|---|
+| 0 | -Inf |
+| 1 | +Inf |
+| 0.5 | 0 |
+| Finite number exceeding $[0,1]$ | NaN |
+| ±Inf | NaN |
+| NaN | NaN |
 
 ## Examples
 
@@ -47,8 +57,8 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=64)
 def normcdfinv_example(
-    value: pl.Tensor[[1, 64], pl.DT_FP32],
-    output: pl.Tensor[[1, 64], pl.DT_FP32],
+    value,
+    output,
 ):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.normcdfinv(value[0, tid])

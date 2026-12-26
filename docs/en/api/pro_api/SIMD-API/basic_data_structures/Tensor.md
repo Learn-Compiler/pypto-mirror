@@ -1,5 +1,7 @@
 # pypto_pro.language.Tensor
 
+<!-- md-trans-meta sourceCommit=315754867d9a6731dd5a021a90d7b4f687db500b translatedAt=2026-12-08T01:18:58.180Z pushedAt=2026-12-21T06:38:38.143Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,13 +14,14 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
-Annotates the type of multi-dimensional tensors in GM. It is mainly used to:
+A multi-dimensional tensor type annotation in GM, mainly used for:
 
-- Declare the type of the GM tensor parameters in the kernel function.
-- Work with [pypto_pro.language.load](../memory_data_movement/load.md) and [pypto_pro.language.store](../memory_data_movement/store.md) to move data between the GM and L1 Buffer/UB/L0C Buffer.
-- Create an alias by assigning a value using the equal sign (=). The alias shares the same GM memory segment with the original tensor, and no data copy is generated. Chained aliases are supported. Once an alias is created, it always points to the same tensor. If the original variable name is rebound to another tensor, the target of the alias will not change.
+- Type declaration of GM tensor parameters in Kernel functions.
+- Working with [pypto_pro.language.load](../memory_data_movement/load.md)/[pypto_pro.language.store](../memory_data_movement/store.md) to complete data movement between GM and L1 Buffer/UB/L0C Buffer.
+- Creating an alias through assignment with the equal sign, which shares the same GM memory segment as the original tensor and does not produce data copy. Chained aliases are supported. Once an alias is created, its pointing is fixed. Rebinding the original variable name to another tensor afterward does not change the pointing of existing aliases.
+- Reading the shape and stride of a tensor in a Kernel function, supporting both overall read and read by dimension subscript, without producing data movement.
 
 ## Prototype
 
@@ -28,7 +31,7 @@ pypto_pro.language.Tensor.__init__(
     shape: Sequence[int | _ShapePolicy | EllipsisType] | None = None,
     dtype: DataType | None = None,
     expr: Expr | None = None,
-    layout: TensorLayout | None = None,
+    layout: Layout | None = None,
     memref: MemRef | None = None,
     _annotation_only: bool = False,
     direction: str | None = None,
@@ -37,20 +40,33 @@ pypto_pro.language.Tensor.__init__(
 
 ## Parameters
 
-| Parameter| Input/Output| Description|
+| Parameter | Input/Output | Description |
 |---|---|---|
-| shape | Input| Sequence of sizes for each dimension (list or tuple).<br>- The formats are as follows:<br>&nbsp;&nbsp;- Fixed dimension: represented by a positive integer, for example, [64, 128]. The dimension to be called must be equal to the integer.<br>&nbsp;&nbsp;- Dynamic dimension: represented by pypto_pro.language.DYNAMIC. The actual dimension is read during calls. The dimension value is not involved in the compilation cache key. Different values reuse the same compiled variant.<br>&nbsp;&nbsp;- Specialized dimension at compile time: represented by pypto_pro.language.STATIC. The actual dimension is read during calls. The dimension value is fixed to the current compiled variant. When the value changes, a new compiled variant is generated.<br>&nbsp;&nbsp;- Trailing...: The remaining dimensions are expanded. Each dimension is processed according to pypto_pro.language.STATIC.<br>&nbsp;&nbsp;- Different strategies can be used together, for example, [64, pl.DYNAMIC, pl.STATIC].<br>- In the kernel, the corresponding dimension can be read through tensor.shape[i]. The return value type is DT_INT64.|
-| dtype | Input| Data type of the elements. It is an enumerated value of [pypto_pro.language.DataType](DataType.md).|
-| expr | Input| (Optional) IR expression used internally by the framework to construct the runtime tensor object associated with the underlying expression. It cannot be configured together with shape or dtype. You do not need to set it.|
-| layout | Input| (Optional) Memory layout, which is an enumerated value of [pypto_pro.language.TensorLayout](TensorLayout.md).<br>- Both ND and NZ are supported. If this parameter is not specified, ND is used.<br>- If this parameter is set to NZ, only the layout is declared, and the ND-to-NZ conversion is not performed.|
-| memref | Input| (Optional) Explicit memory reference, which is a pypto_pro.language.MemRef instance. In the three-parameter form, if the third parameter is a MemRef instance, it is parsed as memref. The four-parameter form is used when both layout and memref need to be specified.|
-| _annotation_only | Input| Internal parameter of the framework. It is used to identify whether the current tensor is only used for type annotation. You do not need to set it.|
-| direction | Input| Used only for type annotation. It is optional and indicates the direction of the tensor parameter in the profiling metadata. The value can be pypto_pro.language.Input or pypto_pro.language.Output. If this parameter is not specified, the default value pypto_pro.language.Input is used. In the square bracket form, it can be placed in any optional position after dtype. In the call form, it can only be passed as the third positional parameter.|
+| shape | Input | Sequence of the size of each dimension (list or tuple).<br>- The representation is as follows:<br>&nbsp;&nbsp;- Fixed dimension: indicated by a positive integer, such as [64, 128]. The corresponding dimension must be equal to this integer when called.<br>&nbsp;&nbsp;- Dynamic dimension: indicated by pypto_pro.language.DYNAMIC. The actual dimension is read when called. The dimension value does not participate in the compile cache key, and different values reuse the same compile variant.<br>&nbsp;&nbsp;- Compile-time specialized dimension: indicated by pypto_pro.language.STATIC. The actual dimension is read when called, and the dimension value is fixed into the current compile variant. A new compile variant is generated when the value changes.<br>&nbsp;&nbsp;- Trailing ...: expands the remaining dimensions, each of which is processed as pypto_pro.language.STATIC.<br>&nbsp;&nbsp;- Different strategies can be mixed, such as [64, pl.DYNAMIC, pl.STATIC].<br>- In the Kernel, the corresponding dimension can be read through tensor.shape[i], and the return type is DT_INT64. |
+| dtype | Input | Element data type, a [pypto_pro.language.DataType](DataType.md) enum value. |
+| expr | Input | Optional. IR expression used internally by the framework to construct a runtime Tensor object associated with the underlying Expr. It cannot be configured together with shape or dtype, and you do not need to set it. |
+| layout | Input | Optional. Memory layout, a [pypto_pro.language.Layout](Layout.md) enum value.<br>- ND and NZ are supported. ND is used when not specified.<br>- When configured as NZ, only the layout is declared, and no ND→NZ conversion is performed.<br>- Convolution data supports NCHW and NCDHW: NCHW requires a rank-4 shape [N, C, H, W], and NCDHW requires a rank-5 shape [N, C, D, H, W]. The data must already be physically arranged in that layout (the marker does not rearrange data). After marking, [pypto_pro.language.load](../memory_data_movement/load.md) and [pypto_pro.language.store](../memory_data_movement/store.md) process this parameter along the convolution path. |
+| memref | Input | Optional. Explicit memory reference, a pypto_pro.language.MemRef instance. In the three-parameter form, when the third item is a MemRef instance, it is parsed as memref. Use the four-parameter form when both layout and memref need to be specified. |
+| _annotation_only | Input | Framework internal parameter used to identify whether the current Tensor is used only as a type annotation. You do not need to set it. |
+| direction | Input | For type annotation only. Optional. The direction of the Tensor parameter in Profiling metadata, with a value of pypto_pro.language.Input or pypto_pro.language.Output. It defaults to pypto_pro.language.Input when omitted. In the bracket form, it can be placed at any optional position after dtype. In the call form, it is only supported as the third positional parameter. |
 
 ## Constraints
 
-- Only one direction can be specified for each tensor type. The value can only be `pl.Input` or `pl.Output`.
-- For details about the movement constraints, see [pypto_pro.language.load](../memory_data_movement/load.md) and [pypto_pro.language.store](../memory_data_movement/store.md).
+- Each Tensor type annotation can declare at most one direction, whose value can only be `pl.Input` or `pl.Output`.
+- For movement constraints, see [pypto_pro.language.load](../memory_data_movement/load.md) and [pypto_pro.language.store](../memory_data_movement/store.md).
+- The following four ways of reading shape and stride are supported in a Kernel function. All of them only read type information and do not produce data movement:
+
+  | Writing Style | Meaning |
+  |---|---|
+  | tensor.shape | Sequence of the size of each dimension, which can be directly used as the shape actual parameter of [pypto_pro.language.make_tensor](../resource_management/make_tensor.md) |
+  | tensor.shape[i] | Size of the i-th dimension, with a return type of DT_INT64 |
+  | tensor.stride | Sequence of the stride of each dimension, in elements, which can be directly used as the stride actual parameter of [pypto_pro.language.make_tensor](../resource_management/make_tensor.md) |
+  | tensor.stride[i] | Stride of the i-th dimension, in elements |
+
+  - The subscript must be a compile-time integer. Negative subscripts are supported, that is, tensor.shape[-1] and tensor.stride[-1] are the innermost dimension. An error is reported when the subscript exceeds the tensor rank.
+  - A tensor declared by a type annotation has no explicit stride and is derived in ND contiguous row-major order: the stride of the innermost dimension is 1, and the stride of each other dimension is equal to the product of the sizes of all subsequent dimensions, with a return type of DT_INT64.
+  - For a tensor view created by [pypto_pro.language.make_tensor](../resource_management/make_tensor.md), when stride is explicitly passed in, the passed-in expression itself is read back. When stride is omitted, it is also derived in row-major order.
+  - Tensor supports only the ND and NZ layouts, of which only the ND layout has implicit row-major strides. An error is reported when reading the stride of an NZ-layout tensor. When reading is needed, use [pypto_pro.language.make_tensor](../resource_management/make_tensor.md) to explicitly specify stride to create a view, after which it can be read back. Reading shape is not restricted by layout.
 
 ## Return Value
 
@@ -63,58 +79,78 @@ None
 ```python
 import pypto_pro.language as pl
 
-# Fixed integer dimension
+# Fixed integer dimension.
 x: pl.Tensor[[64, 128], pl.DT_FP16]
 
-# Tensor with layout
+# Tensor with layout.
 y: pl.Tensor[[64, 128], pl.DT_FP16, pl.NZ]
 
-# High-dimensional NZ: The last two axes 64/128 are M/N, and the first two axes are batch.
+# High-dimensional NZ: the last two axes 64/128 are M/N, and the first two axes are batch.
 y_4d: pl.Tensor[[2, 4, 64, 128], pl.DT_FP16, pl.NZ]
 
-# Grouped scaling factor of E8M0 for matrix A: The logical shape is [M,G]=[64,4], and the physical shape of GM is [M,G/2,2]=[64,2,2].
+# E8M0 group scaling factor of matrix A: logical shape is [M,G]=[64,4], and GM physical shape is [M,G/2,2]=[64,2,2].
 scale_a: pl.Tensor[[64, 2, 2], pl.DT_FP8E8M0]
 
-# Dynamic dimension declaration (used only for type annotation)
+# Dynamic dimension declaration (for type annotation only).
 dynamic_tensor: pl.Tensor[[pl.DYNAMIC, pl.DYNAMIC], pl.DT_FP32]
 ```
 
-### Tensor Parameter Direction Annotation
+### Tensor Parameter Input/Output Annotation
 
-The tensor type annotation of kernel formal parameters can use two enumerated values `pypto_pro.language.Input` and `pypto_pro.language.Output` to declare the direction of the parameter in the profiling metadata:
+The Tensor type annotation of a Kernel formal parameter supports using the two enum values `pypto_pro.language.Input` and `pypto_pro.language.Output` to declare the direction of the parameter in Profiling metadata:
 
 ```python
 import pypto_pro.language as pl
 
-# Bracket form
+# Bracket form.
 input_tensor: pl.Tensor[[64, 128], pl.DT_FP16, pl.Input]
 output_tensor: pl.Tensor[[64, 128], pl.DT_FP16, pl.Output]
 
-# direction can be combined with layout. It is recommended that you place it at the end of the annotation.
+# direction can be combined with layout. It is recommended to place it at the end of the annotation.
 nz_output: pl.Tensor[[64, 128], pl.DT_FP16, pl.NZ, pl.Output]
 
-# The third parameter of the call is direction.
+# The third parameter of the call form is direction.
 call_style_output: pl.Tensor([64, 128], pl.DT_FP16, pl.Output)
 ```
 
-`pl.Input` indicates the input, and `pl.Output` indicates the output. direction can be omitted. If it is not specified, `pl.Input` is used by default. This annotation is used to set the input and output information of tensors in the profiling result, without changing the read and write semantics of the kernel.
+`pl.Input` indicates input, and `pl.Output` indicates output. direction can be omitted, and `pl.Input` is used by default when not annotated. This annotation is used to set the Tensor input and output information in Profiling results and does not change the read/write semantics of the Kernel.
 
-### Tensor Aliases
+### Tensor Alias
 
 ```python
 import pypto_pro.language as pl
 
-# Both the level-1 alias and chained alias point to input_tensor passed for the first time.
+# Both the first-level alias and the chained alias point to the first passed-in input_tensor.
 original_input_alias = input_tensor
 original_input_alias_chain = original_input_alias
 
-# Aliases can be used as tensor operands.
+# An alias can be used as a Tensor operand.
 pl.load(input_tile, original_input_alias_chain, [0, 0])
 
-# Rebinding the original variable does not change the direction of the existing alias.
+# Rebinding the original variable does not change the pointing of existing aliases.
 input_tensor = replacement_tensor
-pl.load(input_tile, original_input_alias, [0, 0])   # Still reads from the first input_tensor.
-pl.load(replacement_tile, input_tensor, [0, 0])     # Reads from replacement_tensor.
+pl.load(input_tile, original_input_alias, [0, 0])   # Still read from the first passed-in input_tensor.
+pl.load(replacement_tile, input_tensor, [0, 0])     # Read from replacement_tensor.
+```
+
+### Reading shape and stride
+
+```python
+import pypto_pro.language as pl
+
+# x is a Kernel formal parameter, declared as pl.Tensor[[64, 128], pl.DT_FP16].
+
+# The formal parameter tensor derives strides in ND row-major order; the stride of [64, 128] is [128, 1].
+m = x.shape[0]              # 64
+row_step = x.stride[0]      # 128, equal to x.shape[1].
+last_step = x.stride[-1]    # 1
+
+# The overall read can be directly used as the shape and stride actual parameters of make_tensor.
+same_view = pl.make_tensor(x, x.shape, x.stride)
+
+# A view with an explicitly specified stride reads back the passed-in value: leave 128 elements of padding between rows.
+padded = pl.make_tensor(x, [64, 128], [256, 1])
+padded_row_step = padded.stride[0]   # 256
 ```
 
 ### DYNAMIC Dynamic Dimension
@@ -163,7 +199,7 @@ if __name__ == "__main__":
     print(f"max diff = {(out - ref).abs().max().item()}")
 ```
 
-### STATIC Compile-Time Specialized Dimension
+### STATIC Compile-time Specialized Dimension
 
 ```python
 import os
@@ -208,7 +244,7 @@ if __name__ == "__main__":
     torch.npu.set_device(device)
     torch.manual_seed(42)
 
-    # If shape is STATIC, a compiled variant is generated when [256, 256] is called for the first time.
+    # shape is STATIC. The first call with [256, 256] generates a compile variant.
     x = torch.randn([256, 256], device=device, dtype=torch.float16)
     y = torch.randn([256, 256], device=device, dtype=torch.float16)
     z = torch.zeros([256, 256], device=device, dtype=torch.float16)

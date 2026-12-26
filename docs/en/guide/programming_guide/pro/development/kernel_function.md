@@ -1,6 +1,6 @@
 # Kernel Function
 
-<!-- md-trans-meta sourceCommit=7d414689cdd0bf0ffb9d24e48af40395cb15d153 translatedAt=2026-11-15T02:17:35.066Z pushedAt=2026-11-18T06:03:01.352Z nl=2 -->
+<!-- md-trans-meta sourceCommit=315754867d9a6731dd5a021a90d7b4f687db500b translatedAt=2026-12-08T01:32:45.341Z pushedAt=2026-12-21T06:39:04.356Z nl=2 -->
 
 A Kernel is a function executed on the AI Core. Its inputs, outputs, and runtime parameters are defined in the function signature, and data movement and computation are organized in the function body.
 
@@ -29,12 +29,12 @@ jit parses the function body and triggers compilation at the first startup of th
 
 Kernel parameters must explicitly specify the data type and passing method through type annotations:
 
-| Parameter Type | Purpose |
-| --- | --- |
-| [pypto_pro.language.Tensor](../../../../api/pro_api/SIMD-API/basic_data_structures/Tensor.md) | Receives multidimensional data in GM; declares shape, dtype, and optional layout in the type. |
-| [pypto_pro.language.Ptr](../../../../api/pro_api/SIMD-API/basic_data_structures/Ptr.md) | Receives a raw pointer; typically uses [pypto_pro.language.make_tensor](../../../../api/pro_api/SIMD-API/resource_management/make_tensor.md) to construct a Tensor view. |
-| [pypto_pro.language.DT_*](../../../../api/pro_api/SIMD-API/basic_data_structures/DataType.md) | Receives runtime scalars such as integers and floating-point numbers. |
-| [TilingData class](tiling/tiling_parameter_definition.md#tilingdata) | Receives structured runtime parameters such as shape, stride, and loop bounds. |
+| Parameter Type                                                                              | Purpose                                                                                                                                 |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| [pypto_pro.language.Tensor](../../../../api/pro_api/SIMD-API/basic_data_structures/Tensor.md) | Receives multi-dimensional data in GM; declares shape, dtype, and optional layout in the type.                                          |
+| [pypto_pro.language.Ptr](../../../../api/pro_api/SIMD-API/basic_data_structures/Ptr.md)       | Receives a raw pointer; typically uses [pypto_pro.language.make_tensor](../../../../api/pro_api/SIMD-API/resource_management/make_tensor.md) to construct a Tensor view. |
+| [pypto_pro.language.DT_*](../../../../api/pro_api/SIMD-API/basic_data_structures/DataType.md) | Receives runtime scalars such as integers and floating-point numbers.                                                                    |
+| [TilingData class](tiling/tiling_parameter_definition.md#tilingdata)                         | Receives structured runtime parameters such as shape, stride, and loop bounds.                                                           |
 
 Tensor parameters are suitable for directly using the shape of the caller-side Tensor; Ptr parameters are suitable for having shape and stride provided by TilingData:
 
@@ -144,12 +144,12 @@ For Tile declaration, addresses, and TileGroup operations, see [Tile Creation an
 
 A kernel uses square brackets to specify the startup configuration and parentheses to pass function arguments:
 
-| Call Form | Description |
-| --- | --- |
-| kernel(args...) | Uses the current stream, with block_dim=1. |
-| kernel\[block_dim\](args...) | Uses the current stream and specifies the number of logical cores. |
-| kernel\[stream, block_dim\](args...) | Specifies the stream and the number of logical cores. |
-| kernel\[stream, block_dim, tiling_key\](args...) | Selects the compiled instance corresponding to the TilingKey. |
+| Call Form                                            | Meaning                               |
+| ---------------------------------------------------------- | ------------------------------------- |
+| kernel(args...)                                            | Uses the current Stream, with block_dim=1. |
+| kernel\[block_dim\](args...)                               | Uses the current Stream and specifies the logical core count. |
+| kernel\[stream, block_dim\](args...)                       | Specifies the Stream and the logical core count. |
+| kernel\[stream, block_dim, tiling_key\](args...)           | Selects the compiled instance corresponding to the TilingKey. |
 | kernel\[stream, block_dim, tiling_key, datatype\](args...) | Selects both the TilingKey and datatype specialization instances. |
 
 When using TilingKey or datatype specialization, the corresponding dictionary must be passed through square brackets. When using only datatype specialization, the datatype dictionary is the third item; when using both TilingKey and datatype, they are the third and fourth items, respectively.
@@ -197,11 +197,11 @@ block_dim indicates the number of logical cores requested for startup. Its value
 
 The following examples assume that the stated numbers of cores are all within the currently available range.
 
-| Kernel Type | Meaning of block_dim |
-| --- | --- |
-| Vector Kernel | Used to set the number of logical Vector (AIV) cores. For example, if an AI processor has 40 Vector cores, setting `block_dim=40` requests the startup of 40 logical Vector cores. |
-| Cube Kernel | Used to set the number of logical Cube (AIC) cores. For example, if an AI processor has 20 Cube cores, setting `block_dim=20` requests the startup of 20 logical Cube cores. |
-| Mixed Cube and Vector Kernel | Started as a combination of AIV and AIC, used to set the number of logical execution groups. For example, if an AI processor has 40 Vector cores and 20 Cube cores, and one execution group contains 2 Vector cores and 1 Cube core, setting `block_dim=20` requests the startup of 20 execution groups. If all 20 groups take effect, they correspond to 40 Vector cores and 20 Cube cores. The number of execution groups that actually take effect is obtained by `get_block_num()`. The number of logical cores on the Vector side must also be multiplied by [pypto_pro.language.get_subblock_num()](../../../../api/pro_api/SIMD-API/system_variables/get_subblock_num.md). |
+| Kernel Type             | Meaning of block_dim                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vector Kernel           | Used to set the number of logical Vector (AIV) cores. For example, if an AI processor has 40 Vector cores, setting `block_dim=40` requests the startup of 40 logical Vector cores.                                                                                                                                                                                                                              |
+| Cube Kernel             | Used to set the number of logical Cube (AIC) cores. For example, if an AI processor has 20 Cube cores, setting `block_dim=20` requests the startup of 20 logical Cube cores.                                                                                                                                                                                                                                    |
+| Cube and Vector hybrid Kernel | Started as a combination of AIV and AIC, used to set the number of logical execution groups. For example, if an AI processor has 40 Vector cores and 20 Cube cores, and one execution group contains 2 Vector cores and 1 Cube core, setting `block_dim=20` requests the startup of 20 execution groups; if all 20 groups take effect, this corresponds to 40 Vector cores and 20 Cube cores. The number of execution groups that actually take effect is obtained by `get_block_num()`, and the logical core count on the Vector side must also be multiplied by [pypto_pro.language.get_subblock_num()](../../../../api/pro_api/SIMD-API/system_variables/get_subblock_num.md). |
 
 ## Using TilingKey and datatype
 

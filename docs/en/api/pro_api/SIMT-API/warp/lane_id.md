@@ -1,5 +1,7 @@
 # pypto_pro.language.simt.lane_id
 
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:51:45.363Z pushedAt=2026-12-21T06:38:38.234Z nl=2 -->
+
 ## Applicable Products
 
 <!-- npu="950" id1 -->
@@ -12,7 +14,7 @@
 - Atlas A2 products: Not supported
 <!-- end id3 -->
 
-## Description
+## Function Description
 
 Obtains the lane ID of the current thread in the warp that the thread belongs to. The number of threads in a warp is fixed at 32. Therefore, the lane ID ranges from 0 to 31.
 
@@ -43,7 +45,7 @@ WARP_SIZE = 32
 
 
 @pl.vector_function(mode="simt", max_threads=WARP_SIZE)
-def lane_id_example(output: pl.Tensor[[1, WARP_SIZE], pl.DT_INT32]):
+def lane_id_example(output):
     tid = pl.simt.linear_thread_idx()
     output[0, tid] = pl.simt.lane_id()
 

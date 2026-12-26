@@ -1,6 +1,6 @@
 # SIMT Computation
 
-<!-- md-trans-meta sourceCommit=af1093db00251286d680306e14abab5735b4f90f translatedAt=2026-11-15T02:30:34.198Z pushedAt=2026-11-18T06:03:01.373Z nl=2 -->
+<!-- md-trans-meta sourceCommit=f136a3d012117f4bb8c90acd06e085f408e309dc translatedAt=2026-12-08T01:30:56.438Z pushedAt=2026-12-21T06:39:04.352Z nl=2 -->
 
 SIMT computation uses threads as the basic execution unit, and is suitable for expressing runtime indexing, per-thread branching, and atomic updates of shared addresses.
 
@@ -69,7 +69,7 @@ The outer kernel is defined with @pypto_pro.language.jit() and calls the SIMT VF
 | 2D | `simt_func[16, 16](...)` | 256 |
 | 3D | `simt_func[8, 8, 4](...)` | 256 |
 
-Each dimension must be a compile-time positive integer expression. Unspecified components are padded with 1, and the product of each dimension must not exceed the max_threads defined for the SIMT VF. Using a number of threads that is a multiple of 32 can reduce idle thread lanes in the last Warp, but it is not mandatory.
+Each dimension must be a compile-time positive integer expression. Unspecified components are filled with 1, and the product of dimensions does not exceed the **max_threads** defined for the SIMT VF. Setting the thread count to a multiple of 32 reduces idle thread lanes in the last warp, but it is not a mandatory condition.
 
 Each Vector core that reaches the call site launches one thread block. The Grid is determined by the number of Vector cores actually in effect, using only the X dimension, with the Y and Z dimensions both set to 1. There is no need to configure the grid separately at the SIMT VF call site.
 
@@ -88,7 +88,7 @@ import pypto_pro.language as pl
 
 
 @pl.vector_function(mode="simt", max_threads=256)
-def simt_vf(data: pl.Tensor[[1, 1024], pl.DT_FP32]):
+def simt_vf(data):
     ...
 
 
@@ -116,7 +116,7 @@ import pypto_pro.language as pl
 
 
 @pl.vector_function(mode="simt")
-def add_one(value: pl.DT_FP32) -> pl.DT_FP32:
+def add_one(value):
     return value + 1.0
 
 
@@ -173,7 +173,7 @@ The following entry processes a Tile input parameter data with a shape of [2, 12
 import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
-def add_valid(data, delta: pl.DT_FP32):
+def add_valid(data, delta):
     row = pl.simt.thread_idx().y
     col = pl.simt.thread_idx().x
     if row < data.valid_shape[0] and col < data.valid_shape[1]:
@@ -231,8 +231,8 @@ import pypto_pro.language as pl
 
 @pl.vector_function(mode="simt", max_threads=256)
 def copy_3d(
-    source: pl.Tensor[[1, 1024], pl.DT_FP32],
-    output: pl.Tensor[[1, 1024], pl.DT_FP32],
+    source,
+    output,
 ):
     dims = pl.simt.block_dim()
     threads_per_block = dims.x * dims.y * dims.z
@@ -333,7 +333,7 @@ THREADS = 256
 
 
 @pl.vector_function(mode="simt")
-def affine_simt(value: pl.DT_FP32, scale: pl.DT_FP32, bias: pl.DT_FP32) -> pl.DT_FP32:
+def affine_simt(value, scale, bias):
     return value * scale + bias
 
 
@@ -386,10 +386,10 @@ BLOCKS = (OUTPUT_ROWS + THREADS - 1) // THREADS
 
 @pl.vector_function(mode="simt", max_threads=THREADS)
 def gather_rows(
-    output: pl.Tensor[[OUTPUT_ROWS, WIDTH], pl.DT_FP32],
-    input_tensor: pl.Tensor[[INPUT_ROWS, WIDTH], pl.DT_FP32],
-    indices: pl.Tensor[[1, OUTPUT_ROWS], pl.DT_INT32],
-    row_count: pl.DT_UINT32,
+    output,
+    input_tensor,
+    indices,
+    row_count,
 ):
     first_row = pl.simt.block_idx().x * pl.simt.block_dim().x + pl.simt.thread_idx().x
     row_stride = pl.simt.grid_dim().x * pl.simt.block_dim().x
